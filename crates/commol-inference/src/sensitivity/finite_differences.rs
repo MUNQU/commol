@@ -9,6 +9,9 @@
 //! inside the bounds, and one-sided of second order towards the inside
 //! otherwise, so no run leaves the bounds. Each derivative is computed with
 //! the steps `h` and `2h`; their difference estimates the truncation error.
+//! An output equal to its value at the point in both runs of one side of a
+//! central difference is flat there: its derivative is 0, with the rounding
+//! of those runs as its error (`flat_side`).
 //! Every run is finite, but its observation, a scale times its outputs plus
 //! a background, or the quotient of a difference can overflow.
 
@@ -48,6 +51,10 @@ struct Stencil {
     with_2h: &'static [f64],
     /// `Σ|c|` of `with_h`: how much the error of the runs grows.
     rounding: f64,
+    /// The runs of each side of the point, as indices of `[0, offsets...]`:
+    /// an output equal to its value at the point in both runs of a side is
+    /// flat there ([`flat_side`]). None for a stencil of one side.
+    sides: &'static [[usize; 2]],
 }
 
 const CENTRAL: Stencil = Stencil {
@@ -55,6 +62,7 @@ const CENTRAL: Stencil = Stencil {
     with_h: &[0.0, 0.0, -0.5, 0.5, 0.0],
     with_2h: &[0.0, -0.25, 0.0, 0.0, 0.25],
     rounding: 1.0,
+    sides: &[[1, 2], [3, 4]],
 };
 
 /// Forward differences of second order; a backward one negates the offsets
@@ -64,6 +72,7 @@ const ONE_SIDED: Stencil = Stencil {
     with_h: &[-1.5, 2.0, -0.5, 0.0],
     with_2h: &[-0.75, 0.0, 1.0, -0.25],
     rounding: 4.0,
+    sides: &[],
 };
 
 impl<E: SimulationEngine + Send + Sync> FiniteDifferences<E> {
@@ -209,18 +218,48 @@ impl<E: SimulationEngine + Send + Sync> FiniteDifferences<E> {
         };
         let mut column = Vec::with_capacity(rows);
         let mut errors = Vec::with_capacity(rows);
+        let rounding = |runs: &[&Vec<f64>], i: usize, background: f64| {
+            runs.iter()
+                .map(|run| run_rounding(self.accuracy, run[i], background))
+                .fold(0.0, f64::max)
+        };
         for (i, &background) in backgrounds.iter().enumerate() {
+            if let Some(side) = flat_side(stencil, &runs, i) {
+                // The forward difference of second order of that side is 0;
+                // its error is the rounding of the runs it reads.
+                column.push(0.0);
+                errors.push(rounding(&side, i, background) * ONE_SIDED.rounding / step);
+                continue;
+            }
             let with_h = derivative(stencil.with_h, i);
             let with_2h = derivative(stencil.with_2h, i);
-            let error = runs
-                .iter()
-                .map(|run| run_rounding(self.accuracy, run[i], background))
-                .fold(0.0, f64::max);
+            let all: Vec<&Vec<f64>> = runs.iter().collect();
             column.push(with_h);
-            errors.push((with_h - with_2h).abs() / 3.0 + error * stencil.rounding / step);
+            errors.push(
+                (with_h - with_2h).abs() / 3.0
+                    + rounding(&all, i, background) * stencil.rounding / step,
+            );
         }
         Ok((column, errors))
     }
+}
+
+/// The point and the runs of one side of a central stencil when output `i`
+/// equals its value at the point in each of them: the output is flat on that
+/// side, and its derivative there is 0. A central difference would read the
+/// other side alone, as half a slope, when an onset or a breakpoint of the
+/// output lies within `2h` of the point; at a mean held at 0, the edge of a
+/// count model, that slope gives the curvature an infinite term. Runs at
+/// different values give the same number only where the parameter does not
+/// reach the output, so the equality is exact. A one-sided stencil reads one
+/// side already: its difference of equal runs is 0.
+fn flat_side<'a>(stencil: &Stencil, runs: &'a [Vec<f64>], i: usize) -> Option<Vec<&'a Vec<f64>>> {
+    let center = runs[0][i];
+    stencil
+        .sides
+        .iter()
+        .find(|side| side.iter().all(|&k| runs[k][i] == center))
+        .map(|side| vec![&runs[0], &runs[side[0]], &runs[side[1]]])
 }
 
 /// The background of every part of each of `observed`, observation after

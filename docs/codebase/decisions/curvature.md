@@ -117,7 +117,7 @@ entry in a term of weight 0. A loss with no curvature is refused before the
 derivatives (`Discrepancy::check_curvature`), since no other units give it
 one. A curvature that is not finite in its units is refused after it is
 summed: with finite derivatives only an infinite information gives one, a mean
-on the edge of the means of its model.
+on the edge of its model with a slope ([finite differences](finite-differences.md)).
 
 | Alternative | Why not |
 |---|---|

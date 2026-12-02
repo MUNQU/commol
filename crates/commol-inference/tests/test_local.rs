@@ -63,6 +63,8 @@ enum Shape {
     Pair,
     /// Two outputs, `x = a + b·t` and `y = c`.
     LineAndLevel,
+    /// One output `x = max(0, t − a)³`: 0 up to the onset `a`, then smooth.
+    Onset,
 }
 
 /// An engine whose outputs at a position `t` are a closed form of its
@@ -132,6 +134,7 @@ impl SimulationEngine for Curve {
             Shape::LineAndSlope => vec![a + b * t, b],
             Shape::Pair => vec![a, b],
             Shape::LineAndLevel => vec![a + b * t, c],
+            Shape::Onset => vec![(t - a).max(0.0).powi(3)],
             Shape::Wave => {
                 let tau = std::f64::consts::TAU;
                 vec![a * (t + b * (1.0 - (tau * t).cos()) / tau)]
@@ -965,8 +968,11 @@ fn a_mean_on_the_edge_of_its_model_has_no_finite_curvature() {
     assert!(matches!(error, MethodError::Failed(_)));
     assert_eq!(
         error.to_string(),
-        "The curvature at the fit is not finite: a mean sits on the edge of the means its \
-         observation model allows"
+        "The curvature at the fit is not finite: observation 'x' at 0 has the mean 0, on the \
+         edge of the means its observation model allows, and the derivative 1 with respect to \
+         'a'. A mean that its model keeps on one side of the edge has no slope there: the model \
+         gives means beyond the edge next to the fit, or the mean is not differentiable at the \
+         fit"
     );
 }
 
@@ -1018,6 +1024,78 @@ fn a_count_with_no_probability_at_its_mean_has_no_curvature() {
             .to_string()
             .starts_with("Observation 'x' at 0 has no probability at the fit"),
         "{error}"
+    );
+}
+
+/// The Poisson counts `values` of `x = max(0, t − a)³` at the positions
+/// `positions`, `a` in `[−1, 5]`.
+fn counts_after_an_onset(positions: &[f64], values: &[f64]) -> CalibrationProblem<Curve> {
+    CalibrationProblem::new(
+        Curve::new(Shape::Onset),
+        positions
+            .iter()
+            .zip(values)
+            .map(|(&t, &value)| ObservedDataPoint::new(t, "x".to_string(), value))
+            .collect(),
+        vec![CalibrationParameter::new("a".to_string(), -1.0, 5.0)],
+        None,
+        vec![],
+        DiscrepancyConfig::Likelihood(vec![("x".to_string(), ObservationModel::Poisson)]),
+    )
+    .unwrap()
+}
+
+/// An onset of `x` just after the position 1, closer to it than the steps
+/// of its finite differences reach: the runs at `a − h` and `a − 2h` put
+/// the onset before 1, and those at `a + h` and `a + 2h` after.
+fn onset_next_to_a_position(problem: &CalibrationProblem<Curve>) -> f64 {
+    let source = FiniteDifferences::new(problem, Design::Observations).unwrap();
+    let onset = 1.0 + source.steps(&[1.0])[0] / 2.0;
+    assert!(source.steps(&[onset])[0] > onset - 1.0);
+    onset
+}
+
+#[test]
+fn a_mean_held_at_its_edge_on_one_side_of_the_fit_has_no_slope() {
+    let problem = counts_after_an_onset(&[0.0, 1.0, 2.0, 3.0], &[0.0, 0.0, 1.0, 8.0]);
+    let fit = onset_next_to_a_position(&problem);
+    let source = FiniteDifferences::new(&problem, Design::Observations).unwrap();
+
+    let sensitivities = source.jacobian(&[fit]).unwrap();
+
+    // At 1 the mean is 0 at the fit and at a + h, a + 2h: flat on that side.
+    assert_eq!(sensitivities.predictions[1], 0.0);
+    assert_eq!(sensitivities.jacobian[(1, 0)], 0.0);
+    assert_eq!(sensitivities.errors[(1, 0)], 0.0);
+    // At 2 and 3 the central difference is kept: −3 (t − a)².
+    for t in [2, 3] {
+        let exact = -3.0 * (t as f64 - fit).powi(2);
+        let derivative = sensitivities.jacobian[(t, 0)];
+        assert!(
+            ((derivative - exact) / exact).abs() < 1e-8,
+            "{derivative} {exact}"
+        );
+    }
+}
+
+#[test]
+fn a_count_of_zero_at_a_mean_held_at_its_edge_adds_no_curvature() {
+    let problem = counts_after_an_onset(&[0.0, 1.0, 2.0, 3.0], &[0.0, 0.0, 1.0, 8.0]);
+    let fit = onset_next_to_a_position(&problem);
+    let source = FiniteDifferences::new(&problem, Design::Observations).unwrap();
+    let without = counts_after_an_onset(&[0.0, 2.0, 3.0], &[0.0, 1.0, 8.0]);
+    let source_without = FiniteDifferences::new(&without, Design::Observations).unwrap();
+
+    let curvature = Curvature::gauss_newton(&problem, &source, &[fit]).unwrap();
+    let expected = Curvature::gauss_newton(&without, &source_without, &[fit]).unwrap();
+
+    let (got, expected) = (
+        on_the_unbounded_scale(&curvature)[(0, 0)],
+        on_the_unbounded_scale(&expected)[(0, 0)],
+    );
+    assert!(
+        ((got - expected) / expected).abs() < 1e-12,
+        "{got} {expected}"
     );
 }
 
@@ -1081,6 +1159,65 @@ fn a_jacobian_that_is_not_finite_is_refused() {
              the derivative inf with respect to 'b'"
         );
     }
+}
+
+#[test]
+fn a_slope_of_zero_with_an_error_at_the_edge_is_named() {
+    // The error of a derivative of 0 is the slope that the difference could
+    // not tell apart from 0: at a mean of 0 its information is infinite too.
+    let problem = counts_after_an_onset(&[0.0, 1.0, 2.0, 3.0], &[0.0, 0.0, 1.0, 8.0]);
+    let fit = onset_next_to_a_position(&problem);
+
+    let message = changed_failure(&problem, &[fit], |s| {
+        s.errors[(1, 0)] = 0.5;
+        s.parts.errors[(1, 0)] = 0.5;
+    });
+
+    assert_eq!(
+        message,
+        "The curvature at the fit is not finite: observation 'x' at 1 has the mean 0, on the \
+         edge of the means its observation model allows, and the derivative 0, with an \
+         estimated error 0.5, with respect to 'a'. A mean that its model keeps on one side of \
+         the edge has no slope there: the model gives means beyond the edge next to the fit, or \
+         the mean is not differentiable at the fit"
+    );
+}
+
+#[test]
+fn a_mean_on_the_edge_names_its_part() {
+    // A count of 0 over the window (0, 10] of x = a t + b t², a sum of two
+    // Poisson parts: the information of each part is 1 over their total.
+    let sum = ObservedDataPoint {
+        parts: 2,
+        ..ObservedDataPoint::with_window(10.0, "x".to_string(), 0.0, 10.0)
+    };
+    let problem = CalibrationProblem::new(
+        Curve::new(Shape::Quadratic),
+        vec![sum],
+        vec![CalibrationParameter::new("a".to_string(), 0.1, 9.0)],
+        None,
+        vec![],
+        DiscrepancyConfig::Likelihood(vec![("x".to_string(), ObservationModel::Poisson)]),
+    )
+    .unwrap();
+
+    // Both parts at a mean of 0, the first with no slope.
+    let message = changed_failure(&problem, &[4.0], |s| {
+        s.predictions[0] = 0.0;
+        s.parts.means = vec![0.0, 0.0];
+        s.parts.jacobian[(0, 0)] = 0.0;
+        s.parts.errors[(0, 0)] = 0.0;
+        s.parts.jacobian[(1, 0)] = 2.0;
+    });
+
+    assert!(
+        message.starts_with(
+            "The curvature at the fit is not finite: observation 'x' at 10 has the mean 0 in \
+             its part 2, on the edge of the means its observation model allows, and the \
+             derivative 2 with respect to 'a'."
+        ),
+        "{message}"
+    );
 }
 
 #[test]
