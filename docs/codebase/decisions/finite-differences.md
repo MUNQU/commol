@@ -34,4 +34,5 @@ on the edge (`not_finite` in `local/curvature.rs`).
 **Guards:** `crates/commol-inference/tests/test_local.rs::a_mean_held_at_its_edge_on_one_side_of_the_fit_has_no_slope`,
 `crates/commol-inference/tests/test_local.rs::a_count_of_zero_at_a_mean_held_at_its_edge_adds_no_curvature`,
 `crates/commol-inference/tests/test_local.rs::a_slope_of_zero_with_an_error_at_the_edge_is_named`,
+`crates/commol-inference/tests/test_local.rs::a_mean_on_the_edge_names_its_part`,
 `crates/commol-inference/tests/test_local.rs::a_mean_on_the_edge_of_its_model_has_no_finite_curvature`.

@@ -1184,6 +1184,43 @@ fn a_slope_of_zero_with_an_error_at_the_edge_is_named() {
 }
 
 #[test]
+fn a_mean_on_the_edge_names_its_part() {
+    // A count of 0 over the window (0, 10] of x = a t + b t², a sum of two
+    // Poisson parts: the information of each part is 1 over their total.
+    let sum = ObservedDataPoint {
+        parts: 2,
+        ..ObservedDataPoint::with_window(10.0, "x".to_string(), 0.0, 10.0)
+    };
+    let problem = CalibrationProblem::new(
+        Curve::new(Shape::Quadratic),
+        vec![sum],
+        vec![CalibrationParameter::new("a".to_string(), 0.1, 9.0)],
+        None,
+        vec![],
+        DiscrepancyConfig::Likelihood(vec![("x".to_string(), ObservationModel::Poisson)]),
+    )
+    .unwrap();
+
+    // Both parts at a mean of 0, the first with no slope.
+    let message = changed_failure(&problem, &[4.0], |s| {
+        s.predictions[0] = 0.0;
+        s.parts.means = vec![0.0, 0.0];
+        s.parts.jacobian[(0, 0)] = 0.0;
+        s.parts.errors[(0, 0)] = 0.0;
+        s.parts.jacobian[(1, 0)] = 2.0;
+    });
+
+    assert!(
+        message.starts_with(
+            "The curvature at the fit is not finite: observation 'x' at 10 has the mean 0 in \
+             its part 2, on the edge of the means its observation model allows, and the \
+             derivative 2 with respect to 'a'."
+        ),
+        "{message}"
+    );
+}
+
+#[test]
 fn a_prediction_that_is_not_finite_is_refused() {
     // The curvature of a loss does not read the predictions, its gradient
     // does.

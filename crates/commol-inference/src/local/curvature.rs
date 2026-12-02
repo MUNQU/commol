@@ -559,10 +559,8 @@ fn not_finite<E: SimulationEngine>(
     let mut first_part = 0;
     for (i, term) in terms.iter().enumerate() {
         let size = argument_count(term);
-        for a in 0..term.parts {
-            if term.curvature[a * size + a].is_finite() {
-                continue;
-            }
+        let on_edge = |a: &usize| !term.curvature[a * size + a].is_finite();
+        for a in (0..term.parts).filter(on_edge) {
             let row = first_part + a;
             let read = (0..parts.jacobian.ncols())
                 .find(|&j| parts.jacobian[(row, j)] != 0.0 || parts.errors[(row, j)] != 0.0);
