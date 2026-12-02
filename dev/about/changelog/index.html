@@ -3115,6 +3115,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../codebase/decisions/finite-differences/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Finite differences
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../codebase/decisions/sensitivity/" class="md-nav__link">
         
   
@@ -6414,6 +6442,21 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li>The finite differences give a derivative of 0, with the rounding of its
+  runs as its error, to an output that equals its value at the point in both
+  runs of one side of a central difference: the output is flat there. A
+  count of 0 whose mean is held at 0 on one side of the fit, and rises within
+  <code>2h</code> on the other, made every local approximation and
+  <code>InformationMatchingEta</code> fail with a curvature that is not finite, from the
+  half slope of the other side. With an onset at <code>a</code>, <code>x = max(0, t − a)³</code>,
+  a Poisson count of 0 at <code>t = 1</code> and <code>a = 1 + h/2</code>, the derivative at 1 was
+  <code>-8.3e-11</code>. The structural rank and the collinearity read the same
+  derivatives. The <code>RuntimeError</code> of a curvature that is not finite now names
+  the observation, the parameter and the derivative of the mean on the edge,
+  and says that the model gives means beyond the edge next to the fit or that
+  the mean is not differentiable there. See <a href="../../guide/uncertainty/local/#the-curvature-and-the-unbounded-scale">The curvature and the unbounded
+  scale</a>
+  (#616).</li>
 <li>
 <p><code>Laplace</code>, <code>Sandwich</code> and <code>LaplaceMixture</code> note each bound less than 3 sd
   from the fit, on the scale of the parameters, with the sd of the
