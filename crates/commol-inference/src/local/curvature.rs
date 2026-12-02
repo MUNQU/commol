@@ -36,7 +36,7 @@ use nalgebra::{DMatrix, DMatrixView};
 use super::inverse::InverseCurvature;
 use crate::error::MethodError;
 use crate::sensitivity::{
-    Matrix, Sensitivities, SensitivitySource, part_backgrounds, run_rounding,
+    Matrix, PartSensitivities, Sensitivities, SensitivitySource, part_backgrounds, run_rounding,
 };
 use crate::transform::{Scale, Transform};
 
@@ -191,11 +191,7 @@ impl Curvature {
         }
         let matrix = symmetric(&sums);
         if matrix.iter().any(|entry| !entry.is_finite()) {
-            return Err(MethodError::Failed(
-                "The curvature at the fit is not finite: a mean sits on the edge of the means \
-                 its observation model allows"
-                    .to_string(),
-            ));
+            return Err(MethodError::Failed(not_finite(problem, &terms, parts)));
         }
         let names = problem.parameter_names();
         let scales: Vec<f64> = units
@@ -545,6 +541,61 @@ fn check_finite<E: SimulationEngine>(
          {named}{place}",
         obs.label, obs.at
     )))
+}
+
+/// The message of a curvature that is not finite. With finite derivatives
+/// only an infinite information gives one: a mean on the edge of the means
+/// of its model, read with a slope or with an error of its slope. The
+/// message names the first such part, its observation and the parameter,
+/// and the two causes of a slope at the edge, since a mean that its model
+/// keeps on one side of the edge is at an extreme there and, if
+/// differentiable, has no slope.
+fn not_finite<E: SimulationEngine>(
+    problem: &CalibrationProblem<E>,
+    terms: &[TermDerivatives],
+    parts: &PartSensitivities,
+) -> String {
+    let lead = "The curvature at the fit is not finite";
+    let mut first_part = 0;
+    for (i, term) in terms.iter().enumerate() {
+        let size = argument_count(term);
+        for a in 0..term.parts {
+            if term.curvature[a * size + a].is_finite() {
+                continue;
+            }
+            let row = first_part + a;
+            let read = (0..parts.jacobian.ncols())
+                .find(|&j| parts.jacobian[(row, j)] != 0.0 || parts.errors[(row, j)] != 0.0);
+            if let Some(j) = read {
+                let obs = &problem.observed_data()[i];
+                let place = if term.parts > 1 {
+                    format!(" in its part {}", a + 1)
+                } else {
+                    String::new()
+                };
+                let (derivative, error) = (parts.jacobian[(row, j)], parts.errors[(row, j)]);
+                let slope = if derivative == 0.0 {
+                    format!("the derivative 0, with an estimated error {error},")
+                } else {
+                    format!("the derivative {derivative}")
+                };
+                return format!(
+                    "{lead}: observation '{}' at {} has the mean {}{place}, on the edge of the \
+                     means its observation model allows, and {slope} with respect to '{}'. A \
+                     mean that its model keeps on one side of the edge has no slope there: the \
+                     model gives means beyond the edge next to the fit, or the mean is not \
+                     differentiable at the fit",
+                    obs.label,
+                    obs.at,
+                    parts.means[row],
+                    problem.parameters()[j].id
+                );
+            }
+        }
+        first_part += term.parts;
+    }
+    // coverage: invariant, with finite derivatives only the information of a part on the edge is infinite
+    format!("{lead}: a mean sits on the edge of the means its observation model allows")
 }
 
 /// The number of arguments of a term: the means of its parts and its noise

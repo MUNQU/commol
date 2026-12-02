@@ -213,7 +213,14 @@ A curvature needs finite predictions and derivatives. One that is not finite
 at the fit raises a `RuntimeError` that names the observation and, for a
 derivative, the parameter, whatever the weight and the noise of the
 observation. The runs can be finite and their difference overflow: change the
-units or the `scale` of that observation.
+units or the `scale` of that observation. With finite derivatives, a curvature
+that is not finite has a count model whose mean sits on the edge of its means
+(0 for a Poisson or a negative binomial) with a slope: the `RuntimeError`
+names the observation, the parameter and the derivative. A mean that cannot
+leave its means has no slope at the edge where it is differentiable, so the
+model gives means beyond the edge next to the fit, or the mean is not
+differentiable there. A mean held at 0 on one side of the fit, such as before
+a calibrated day of onset, has a derivative of 0 and adds nothing.
 
 ## Laplace approximation and the delta method
 

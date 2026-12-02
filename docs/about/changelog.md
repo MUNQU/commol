@@ -868,6 +868,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The finite differences give a derivative of 0, with the rounding of its
+  runs as its error, to an output that equals its value at the point in both
+  runs of one side of a central difference: the output is flat there. A
+  count of 0 whose mean is held at 0 on one side of the fit, and rises within
+  `2h` on the other, made every local approximation and
+  `InformationMatchingEta` fail with a curvature that is not finite, from the
+  half slope of the other side. With an onset at `a`, `x = max(0, t − a)³`,
+  a Poisson count of 0 at `t = 1` and `a = 1 + h/2`, the derivative at 1 was
+  `-8.3e-11`. The structural rank and the collinearity read the same
+  derivatives. The `RuntimeError` of a curvature that is not finite now names
+  the observation, the parameter and the derivative of the mean on the edge,
+  and says that the model gives means beyond the edge next to the fit or that
+  the mean is not differentiable there. See [The curvature and the unbounded
+  scale](../guide/uncertainty/local.md#the-curvature-and-the-unbounded-scale)
+  (#616).
 - `Laplace`, `Sandwich` and `LaplaceMixture` note each bound less than 3 sd
   from the fit, on the scale of the parameters, with the sd of the
   distribution that is drawn: the sandwich reads its own covariance, and its
