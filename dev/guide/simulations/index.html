@@ -1149,6 +1149,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#compare-intervals-in-a-forest-plot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare intervals in a forest plot
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -4445,6 +4456,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#compare-intervals-in-a-forest-plot" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Compare intervals in a forest plot
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -5107,6 +5129,10 @@ extra <code>commol[plot]</code>:</p>
 <td>Several runs, replicates or predictives</td>
 <td><code>plot_compared({label: result}, …)</code>: each result on the same panels, one per series or, with <code>panels="observations"</code>, one per observed series (<a href="#compare-results-on-the-same-panels">compare results</a>).</td>
 </tr>
+<tr>
+<td>The central values and intervals of several results or methods</td>
+<td><code>plot_forest({quantity: {row: estimate}}, …)</code>: a forest plot, one panel per quantity and one row per result (<a href="#compare-intervals-in-a-forest-plot">compare intervals</a>).</td>
+</tr>
 </tbody>
 </table>
 <p>A figure draws one panel per series and returns the matplotlib <code>Figure</code>. It
@@ -5409,6 +5435,93 @@ an observation or at the start of its window, also raises <code>ValueError</code
 <code>plot_compared</code> takes no <code>calibration_result</code>: a run or replicates read an
 observation with a factor as if the factor were 1, and log one warning for
 each factor. A predictive reads the factors of each draw.</p>
+<h3 id="compare-intervals-in-a-forest-plot">Compare intervals in a forest plot<a class="headerlink" href="#compare-intervals-in-a-forest-plot" title="Permanent link">&para;</a></h3>
+<p><code>plot_forest({quantity: {row: estimate}}, …)</code> draws one panel per quantity and
+one row per result or method: the central value as a point, its interval as a
+line. Each estimate is drawn as its source computed it: the figure computes no
+quantile, so the level of an interval is the level its source was asked for,
+with the one weighted quantile of the engine. The sources can be mixed in one
+figure.</p>
+<table>
+<thead>
+<tr>
+<th>Estimate</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>An object with <code>median</code>, <code>lower</code> and <code>upper</code></td>
+<td><code>ParameterSample.summary(level)[name]</code> of the sample of any method (<code>result.sample</code>); a <code>ScenarioSummary</code> of <a href="../uncertainty/#scenarios"><code>Scenarios.summary</code> or <code>Scenarios.compare</code></a></td>
+</tr>
+<tr>
+<td>A mapping with <code>median</code>, <code>ci_lower</code> and <code>ci_upper</code></td>
+<td><a href="../uncertainty/#the-one-quantile"><code>member_statistics</code></a> of a quantity across draws (such as <code>Predictive.quantities</code>, with <code>predictive.weights</code>), or a block of a report</td>
+</tr>
+<tr>
+<td>A tuple <code>(centre, lower, upper)</code></td>
+<td>Values from anywhere else</td>
+</tr>
+</tbody>
+</table>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-25-1"><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">commol.plotting</span><span class="w"> </span><span class="kn">import</span> <span class="n">plot_forest</span>
+</span><span id="__span-25-2"><a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">commol.uncertainty</span><span class="w"> </span><span class="kn">import</span> <span class="n">ParameterSample</span><span class="p">,</span> <span class="n">SampleMethod</span><span class="p">,</span> <span class="n">member_statistics</span>
+</span><span id="__span-25-3"><a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a>
+</span><span id="__span-25-4"><a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="n">sample</span> <span class="o">=</span> <span class="n">ParameterSample</span><span class="o">.</span><span class="n">equally_weighted</span><span class="p">(</span>
+</span><span id="__span-25-5"><a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a>    <span class="n">names</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;k1&quot;</span><span class="p">,</span> <span class="s2">&quot;k2&quot;</span><span class="p">],</span>
+</span><span id="__span-25-6"><a id="__codelineno-25-6" name="__codelineno-25-6" href="#__codelineno-25-6"></a>    <span class="n">bounds</span><span class="o">=</span><span class="p">[(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">),</span> <span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">)],</span>
+</span><span id="__span-25-7"><a id="__codelineno-25-7" name="__codelineno-25-7" href="#__codelineno-25-7"></a>    <span class="n">values</span><span class="o">=</span><span class="p">[[</span><span class="mf">0.28</span><span class="p">,</span> <span class="mf">0.09</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.30</span><span class="p">,</span> <span class="mf">0.10</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.33</span><span class="p">,</span> <span class="mf">0.11</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.31</span><span class="p">,</span> <span class="mf">0.12</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.29</span><span class="p">,</span> <span class="mf">0.10</span><span class="p">]],</span>
+</span><span id="__span-25-8"><a id="__codelineno-25-8" name="__codelineno-25-8" href="#__codelineno-25-8"></a>    <span class="n">method</span><span class="o">=</span><span class="n">SampleMethod</span><span class="p">(</span><span class="n">name</span><span class="o">=</span><span class="s2">&quot;by hand&quot;</span><span class="p">),</span>
+</span><span id="__span-25-9"><a id="__codelineno-25-9" name="__codelineno-25-9" href="#__codelineno-25-9"></a><span class="p">)</span>
+</span><span id="__span-25-10"><a id="__codelineno-25-10" name="__codelineno-25-10" href="#__codelineno-25-10"></a><span class="n">summary</span> <span class="o">=</span> <span class="n">sample</span><span class="o">.</span><span class="n">summary</span><span class="p">(</span><span class="mf">0.9</span><span class="p">)</span>
+</span><span id="__span-25-11"><a id="__codelineno-25-11" name="__codelineno-25-11" href="#__codelineno-25-11"></a><span class="n">shift</span> <span class="o">=</span> <span class="n">member_statistics</span><span class="p">([</span><span class="n">k1</span> <span class="o">-</span> <span class="mf">0.3</span> <span class="k">for</span> <span class="n">k1</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">sample</span><span class="o">.</span><span class="n">values</span><span class="p">],</span> <span class="mf">0.9</span><span class="p">)</span>
+</span><span id="__span-25-12"><a id="__codelineno-25-12" name="__codelineno-25-12" href="#__codelineno-25-12"></a>
+</span><span id="__span-25-13"><a id="__codelineno-25-13" name="__codelineno-25-13" href="#__codelineno-25-13"></a><span class="n">figure</span> <span class="o">=</span> <span class="n">plot_forest</span><span class="p">(</span>
+</span><span id="__span-25-14"><a id="__codelineno-25-14" name="__codelineno-25-14" href="#__codelineno-25-14"></a>    <span class="p">{</span>
+</span><span id="__span-25-15"><a id="__codelineno-25-15" name="__codelineno-25-15" href="#__codelineno-25-15"></a>        <span class="s2">&quot;k1&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;sample&quot;</span><span class="p">:</span> <span class="n">summary</span><span class="p">[</span><span class="s2">&quot;k1&quot;</span><span class="p">],</span> <span class="s2">&quot;by hand&quot;</span><span class="p">:</span> <span class="p">(</span><span class="mf">0.3</span><span class="p">,</span> <span class="mf">0.25</span><span class="p">,</span> <span class="mf">0.36</span><span class="p">)},</span>
+</span><span id="__span-25-16"><a id="__codelineno-25-16" name="__codelineno-25-16" href="#__codelineno-25-16"></a>        <span class="s2">&quot;k1 - 0.3&quot;</span><span class="p">:</span> <span class="p">{</span><span class="s2">&quot;sample&quot;</span><span class="p">:</span> <span class="n">shift</span><span class="p">,</span> <span class="s2">&quot;by hand&quot;</span><span class="p">:</span> <span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.05</span><span class="p">,</span> <span class="mf">0.06</span><span class="p">)},</span>
+</span><span id="__span-25-17"><a id="__codelineno-25-17" name="__codelineno-25-17" href="#__codelineno-25-17"></a>    <span class="p">},</span>
+</span><span id="__span-25-18"><a id="__codelineno-25-18" name="__codelineno-25-18" href="#__codelineno-25-18"></a>    <span class="n">reference</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span>
+</span><span id="__span-25-19"><a id="__codelineno-25-19" name="__codelineno-25-19" href="#__codelineno-25-19"></a>    <span class="n">highlight</span><span class="o">=</span><span class="s2">&quot;sample&quot;</span><span class="p">,</span>
+</span><span id="__span-25-20"><a id="__codelineno-25-20" name="__codelineno-25-20" href="#__codelineno-25-20"></a><span class="p">)</span>
+</span><span id="__span-25-21"><a id="__codelineno-25-21" name="__codelineno-25-21" href="#__codelineno-25-21"></a><span class="nb">print</span><span class="p">([</span><span class="n">label</span><span class="o">.</span><span class="n">get_text</span><span class="p">()</span> <span class="k">for</span> <span class="n">label</span> <span class="ow">in</span> <span class="n">figure</span><span class="o">.</span><span class="n">axes</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">get_yticklabels</span><span class="p">()])</span>  <span class="c1"># [&#39;by hand&#39;, &#39;sample&#39;]</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>estimates</code></td>
+<td>—</td>
+<td>For each quantity, the title of its panel and the label of its <code>Axes</code>, the estimate of each row. The rows run from top to bottom in the order in which they first appear, and every panel names them; a quantity with no estimate of a row leaves the row empty.</td>
+</tr>
+<tr>
+<td><code>reference</code></td>
+<td><code>None</code></td>
+<td>Where to draw a dashed grey rule across every panel, such as 0.</td>
+</tr>
+<tr>
+<td><code>highlight</code></td>
+<td><code>None</code></td>
+<td>The row drawn in the first color of the style (<code>C0</code>), the others in grey. With <code>None</code>, every row is <code>C0</code>.</td>
+</tr>
+<tr>
+<td><code>axes</code>, <code>output_file</code>, <code>config</code></td>
+<td><code>None</code></td>
+<td>As in <code>plot.series</code>. With no <code>config.layout</code>, the panels are in one row.</td>
+</tr>
+</tbody>
+</table>
+<p><code>plot_forest</code> raises <code>ValueError</code> when there are no quantities, a quantity
+has no rows, <code>highlight</code> is not a row, or an estimate has no interval (a
+<code>ScenarioSummary</code> of one run), a centre outside its ends, a mapping without
+one of its keys or a tuple not of three values; the message names the
+quantity and the row.</p>
 <h2 id="next-steps">Next steps<a class="headerlink" href="#next-steps" title="Permanent link">&para;</a></h2>
 <table>
 <thead>

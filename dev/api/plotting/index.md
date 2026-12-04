@@ -2,7 +2,7 @@
 
 [Back to API Reference](https://munqu.github.io/commol/latest/api/index.md)
 
-The module `commol.plotting`: `plot_compared` and the style of a figure, `PlotConfig`. The figures are read from the results they draw, and return a matplotlib `Figure`. `results.plot`, `replicates.plot` and `predictive.plot` give the figures of a run, of replicates and of a predictive: `plot.series()`, `plot.cumulative()` and `plot.observations()`; each accessor is on the page of the object that gives it: [Simulation](https://munqu.github.io/commol/latest/api/simulation/index.md) and [Uncertainty](https://munqu.github.io/commol/latest/api/uncertainty/index.md). The results of PRCC, Morris, Sobol and polynomial chaos, and the result of a profile likelihood, draw their figure with `plot()`. `plot_compared` draws several runs, replicates or predictives on the same panels. The figures need the optional extra `commol[plot]`. Guide: [Plotting](https://munqu.github.io/commol/latest/guide/simulations/#plotting).
+The module `commol.plotting`: `plot_compared`, `plot_forest` and the style of a figure, `PlotConfig`. The figures are read from the results they draw, and return a matplotlib `Figure`. `results.plot`, `replicates.plot` and `predictive.plot` give the figures of a run, of replicates and of a predictive: `plot.series()`, `plot.cumulative()` and `plot.observations()`; each accessor is on the page of the object that gives it: [Simulation](https://munqu.github.io/commol/latest/api/simulation/index.md) and [Uncertainty](https://munqu.github.io/commol/latest/api/uncertainty/index.md). The results of PRCC, Morris, Sobol and polynomial chaos, and the result of a profile likelihood, draw their figure with `plot()`. `plot_compared` draws several runs, replicates or predictives on the same panels, and `plot_forest` the central values and intervals of several results, one panel per quantity. The figures need the optional extra `commol[plot]`. Guide: [Plotting](https://munqu.github.io/commol/latest/guide/simulations/#plotting).
 
 ## plot_compared
 
@@ -183,6 +183,127 @@ def plot_compared(
         confidence_level=confidence_level,
         **kwargs,
     )
+```
+
+## plot_forest
+
+```python
+plot_forest(estimates: Mapping[str, Mapping[str, _Estimate]], reference: float | None = None, highlight: str | None = None, axes: Figure | None = None, output_file: str | None = None, config: PlotConfig | None = None) -> Figure
+```
+
+Draw a forest plot: one panel per quantity and one row per result, with the central value as a point and its interval as a line.
+
+The rows run from top to bottom in the order in which they first appear, and every panel names them. A quantity with no estimate of a row leaves that row empty. Each interval is drawn as given: the figure computes no quantile, so the level is the one each estimate was computed at.
+
+Parameters:
+
+| Name          | Type                                   | Description                                                                                                                                                                                                                                                                                                                                       | Default                                                                                                           |
+| ------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `estimates`   | `Mapping[str, Mapping[str, estimate]]` | For each quantity, the title of its panel, the estimate of each row. An estimate is an object with median, lower and upper (ParameterSample.summary(level)[name], a summary of Scenarios.summary or Scenarios.compare), a mapping with median, ci_lower and ci_upper (member_statistics, a block of a report), or a tuple (centre, lower, upper). | *required*                                                                                                        |
+| `reference`   | \`float                                | None\`                                                                                                                                                                                                                                                                                                                                            | Where to draw a dashed grey rule across every panel, such as 0. If None, no rule.                                 |
+| `highlight`   | \`str                                  | None\`                                                                                                                                                                                                                                                                                                                                            | A row drawn in the first color of the style (C0), the other rows in grey. If None, every row is C0.               |
+| `axes`        | \`Figure                               | None\`                                                                                                                                                                                                                                                                                                                                            | A figure of commol to draw on: each quantity is drawn on the Axes whose label is its name. If None, a new figure. |
+| `output_file` | \`str                                  | None\`                                                                                                                                                                                                                                                                                                                                            | Path to save the figure to. If None, the figure is only returned.                                                 |
+| `config`      | \`PlotConfig                           | None\`                                                                                                                                                                                                                                                                                                                                            | Layout and style. If None, the defaults, with the panels in one row.                                              |
+
+Returns:
+
+| Type     | Description            |
+| -------- | ---------------------- |
+| `Figure` | The matplotlib figure. |
+
+Raises:
+
+| Type          | Description                                                                                                                                                                                                                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValueError`  | If there are no quantities, a quantity has no rows, highlight is not a row, axes has no panel of a quantity, or an estimate has no interval (a summary of one run), a centre outside its ends, a mapping without one of its keys or a tuple not of three values (the message names the quantity and the row). |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                                                                                  |
+
+Examples:
+
+```pycon
+>>> figure = plot_forest(
+...     {"k1": {"bootstrap": bootstrap_summary["k1"], "by hand": (0.4, 0.3, 0.5)}},
+...     reference=0.0,
+...     highlight="bootstrap",
+... )
+```
+
+Source code in `commol/plotting/forest.py`
+
+```python
+def plot_forest(
+    estimates: Mapping[str, Mapping[str, _Estimate]],
+    reference: float | None = None,
+    highlight: str | None = None,
+    axes: "Figure | None" = None,
+    output_file: str | None = None,
+    config: "PlotConfig | None" = None,
+) -> "Figure":
+    """
+    Draw a forest plot: one panel per quantity and one row per result, with
+    the central value as a point and its interval as a line.
+
+    The rows run from top to bottom in the order in which they first appear,
+    and every panel names them. A quantity with no estimate of a row leaves
+    that row empty. Each interval is drawn as given: the figure computes no
+    quantile, so the level is the one each estimate was computed at.
+
+    Parameters
+    ----------
+    estimates : Mapping[str, Mapping[str, estimate]]
+        For each quantity, the title of its panel, the estimate of each row.
+        An estimate is an object with ``median``, ``lower`` and ``upper``
+        (``ParameterSample.summary(level)[name]``, a summary of
+        ``Scenarios.summary`` or ``Scenarios.compare``), a mapping with
+        ``median``, ``ci_lower`` and ``ci_upper`` (``member_statistics``, a
+        block of a report), or a tuple ``(centre, lower, upper)``.
+    reference : float | None
+        Where to draw a dashed grey rule across every panel, such as 0. If
+        None, no rule.
+    highlight : str | None
+        A row drawn in the first color of the style (``C0``), the other rows
+        in grey. If None, every row is ``C0``.
+    axes : Figure | None
+        A figure of commol to draw on: each quantity is drawn on the `Axes`
+        whose label is its name. If None, a new figure.
+    output_file : str | None
+        Path to save the figure to. If None, the figure is only returned.
+    config : PlotConfig | None
+        Layout and style. If None, the defaults, with the panels in one row.
+
+    Returns
+    -------
+    Figure
+        The matplotlib figure.
+
+    Raises
+    ------
+    ValueError
+        If there are no quantities, a quantity has no rows, `highlight` is not
+        a row, ``axes`` has no panel of a quantity, or an estimate has no
+        interval (a summary of one run), a centre outside its ends, a mapping
+        without one of its keys or a tuple not of three values (the message
+        names the quantity and the row).
+    ImportError
+        If matplotlib is not installed (``pip install 'commol[plot]'``).
+
+    Examples
+    --------
+    >>> figure = plot_forest(
+    ...     {"k1": {"bootstrap": bootstrap_summary["k1"], "by hand": (0.4, 0.3, 0.5)}},
+    ...     reference=0.0,
+    ...     highlight="bootstrap",
+    ... )
+    """
+    from commol.plotting.config import PlotConfig
+    from commol.plotting.figures import chart_figure
+
+    charts = forest_charts(estimates, reference, highlight)
+    config = config or PlotConfig()
+    if config.layout is None:
+        config = config.model_copy(update={"layout": (1, len(charts))})
+    return chart_figure(charts, output_file, config, axes, "Forest")
 ```
 
 ## plot

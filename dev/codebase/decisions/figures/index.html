@@ -4091,12 +4091,16 @@ builds the data of its figures, and <code>plotting/</code> draws them:</p>
 <td><code>plot_compared</code>, the figure of several results. It reads each result through its <code>plot</code> accessor (<code>Plotted</code>, <code>PanelSource</code> of <code>plotting/panels.py</code>), so it imports no result.</td>
 </tr>
 <tr>
+<td><code>plotting/forest.py</code></td>
+<td><code>plot_forest</code>, the forest plot of several results: <code>forest_charts</code> builds one chart per quantity, with an <code>Interval</code> per row, from summaries (<code>Summarized</code>), mappings or tuples, and <code>chart_figure</code> draws them. It imports no result.</td>
+</tr>
+<tr>
 <td><code>plotting/figures.py</code></td>
 <td>The drawing functions: <code>series_figure</code>, <code>cumulative_figure</code>, <code>observations_figure</code>, <code>chart_figure</code> and the figure of a comparison. Only this module imports matplotlib.</td>
 </tr>
 <tr>
 <td><code>plotting/panels.py</code>, <code>plotting/charts.py</code></td>
-<td>The data types of a panel (name, unit, line, band, observed values, prediction intervals; <code>ComparedPanel</code>, a line and a band per result; <code>ObservationPanel</code>, the model, band and window at each observation; <code>ComparedObservationPanel</code>, a model and a band per result at each observation) and the helpers that build one; the data types of a chart (<code>Line</code>, <code>Point</code>, <code>Bars</code>, <code>Rule</code>, <code>Chart</code>). Neither imports matplotlib.</td>
+<td>The data types of a panel (name, unit, line, band, observed values, prediction intervals; <code>ComparedPanel</code>, a line and a band per result; <code>ObservationPanel</code>, the model, band and window at each observation; <code>ComparedObservationPanel</code>, a model and a band per result at each observation) and the helpers that build one; the data types of a chart (<code>Line</code>, <code>Point</code>, <code>Bars</code>, <code>Interval</code>, <code>Rule</code>, <code>Chart</code>). Neither imports matplotlib.</td>
 </tr>
 </tbody>
 </table>
@@ -4153,6 +4157,10 @@ builds the data of its figures, and <code>plotting/</code> draws them:</p>
 <td>It is the band of the model across replicates or draws, read with <code>NoNoise()</code>: not a prediction interval of the observations.</td>
 </tr>
 <tr>
+<td><code>plot_forest</code> takes the central value and the interval of each result, already reduced: an object with <code>median</code>, <code>lower</code> and <code>upper</code> (<code>Summarized</code>: <code>ParameterSummary</code>, <code>ScenarioSummary</code>), a mapping with <code>median</code>, <code>ci_lower</code> and <code>ci_upper</code> (<code>member_statistics</code>, a block of a report) or a tuple; it computes no quantile</td>
+<td>The code that draws never reduces a result, and the level and the quantile stay where the engine computes them. Taking a sample or a predictive would need <code>plotting/</code> to import them, or a protocol and a quantile path for each source; each shape it takes is what a source returns today, so no caller converts.</td>
+</tr>
+<tr>
 <td>The style of a figure stays in that figure</td>
 <td><code>PlotConfig.style</code> takes matplotlib styles, applied in a copy of <code>matplotlib.rcParams</code>: every drawing function of <code>plotting/figures.py</code> is under <code>_scoped_style</code> (<code>matplotlib.rc_context</code>), so <code>rcParams</code> is as it was when the function returns or raises. A library that sets the style of the whole process changes every later figure. A new drawing function takes the same decorator; <code>_apply_style</code> outside it changes the style of every later figure of the user.</td>
 </tr>
@@ -4164,6 +4172,7 @@ builds the data of its figures, and <code>plotting/</code> draws them:</p>
 <code>test_a_figure_draws_on_given_axes</code>), <code>tests/plotting/test_compared.py</code>
 (<code>test_compared_runs_share_the_panels</code>, <code>test_compared_runs_need_the_same_outputs</code>,
 <code>test_compared_results_draw_a_panel_per_observed_series</code>),
+<code>tests/plotting/test_forest.py</code> (<code>test_each_panel_has_a_row_per_result_drawn_as_its_source_gives_it</code>),
 <code>tests/plotting/test_observed_series.py</code> (<code>test_each_observed_point_is_read_through_its_own_window</code>,
 <code>test_a_windowed_value_is_drawn_as_a_step_over_its_window</code>) and
 <code>tests/plotting/test_panels.py::test_the_panels_of_a_run_need_no_matplotlib</code>.</p>

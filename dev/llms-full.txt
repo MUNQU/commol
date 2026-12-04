@@ -3176,6 +3176,7 @@ pip install 'commol[plot]'
 | [`Predictive`](https://munqu.github.io/commol/latest/guide/uncertainty/#the-predictive)                                                                                                                     | `predictive.plot.series(…)` and `predictive.plot.cumulative(…)`: the weighted median of the draws and their band of `confidence_level`, with no other run. `predictive.plot.observations(…)`: the median and the band of each observed series.                                       |
 | The results of [sensitivity methods](https://munqu.github.io/commol/latest/guide/uncertainty/sensitivity/#plots) and of [profiles](https://munqu.github.io/commol/latest/guide/uncertainty/profiles/#plots) | `result.plot(…)`                                                                                                                                                                                                                                                                     |
 | Several runs, replicates or predictives                                                                                                                                                                     | `plot_compared({label: result}, …)`: each result on the same panels, one per series or, with `panels="observations"`, one per observed series ([compare results](#compare-results-on-the-same-panels)).                                                                              |
+| The central values and intervals of several results or methods                                                                                                                                              | `plot_forest({quantity: {row: estimate}}, …)`: a forest plot, one panel per quantity and one row per result ([compare intervals](#compare-intervals-in-a-forest-plot)).                                                                                                              |
 
 A figure draws one panel per series and returns the matplotlib `Figure`. It reads the name and the unit of each series from the model of the results (`results.model`). Results built by hand have no model: their figures draw only their outputs, and a bin or accumulator id raises `ValueError`.
 
@@ -3321,6 +3322,49 @@ print([ax.get_label() for ax in checked.axes if ax.get_visible()])  # ['cum_ab',
 ```
 
 With `panels="observations"`, `series` and `window` raise `ValueError`: the labels of `observed_data` set the panels, and each observation sets its own window. An empty `observed_data`, or a result with no value at the position of an observation or at the start of its window, also raises `ValueError`. `plot_compared` takes no `calibration_result`: a run or replicates read an observation with a factor as if the factor were 1, and log one warning for each factor. A predictive reads the factors of each draw.
+
+### Compare intervals in a forest plot
+
+`plot_forest({quantity: {row: estimate}}, …)` draws one panel per quantity and one row per result or method: the central value as a point, its interval as a line. Each estimate is drawn as its source computed it: the figure computes no quantile, so the level of an interval is the level its source was asked for, with the one weighted quantile of the engine. The sources can be mixed in one figure.
+
+| Estimate                                           | Source                                                                                                                                                                                                                        |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An object with `median`, `lower` and `upper`       | `ParameterSample.summary(level)[name]` of the sample of any method (`result.sample`); a `ScenarioSummary` of [`Scenarios.summary` or `Scenarios.compare`](https://munqu.github.io/commol/latest/guide/uncertainty/#scenarios) |
+| A mapping with `median`, `ci_lower` and `ci_upper` | [`member_statistics`](https://munqu.github.io/commol/latest/guide/uncertainty/#the-one-quantile) of a quantity across draws (such as `Predictive.quantities`, with `predictive.weights`), or a block of a report              |
+| A tuple `(centre, lower, upper)`                   | Values from anywhere else                                                                                                                                                                                                     |
+
+```python
+from commol.plotting import plot_forest
+from commol.uncertainty import ParameterSample, SampleMethod, member_statistics
+
+sample = ParameterSample.equally_weighted(
+    names=["k1", "k2"],
+    bounds=[(0.0, 1.0), (0.0, 1.0)],
+    values=[[0.28, 0.09], [0.30, 0.10], [0.33, 0.11], [0.31, 0.12], [0.29, 0.10]],
+    method=SampleMethod(name="by hand"),
+)
+summary = sample.summary(0.9)
+shift = member_statistics([k1 - 0.3 for k1, _ in sample.values], 0.9)
+
+figure = plot_forest(
+    {
+        "k1": {"sample": summary["k1"], "by hand": (0.3, 0.25, 0.36)},
+        "k1 - 0.3": {"sample": shift, "by hand": (0.0, -0.05, 0.06)},
+    },
+    reference=0.0,
+    highlight="sample",
+)
+print([label.get_text() for label in figure.axes[0].get_yticklabels()])  # ['by hand', 'sample']
+```
+
+| Argument                        | Default | Meaning                                                                                                                                                                                                                                                          |
+| ------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `estimates`                     | —       | For each quantity, the title of its panel and the label of its `Axes`, the estimate of each row. The rows run from top to bottom in the order in which they first appear, and every panel names them; a quantity with no estimate of a row leaves the row empty. |
+| `reference`                     | `None`  | Where to draw a dashed grey rule across every panel, such as 0.                                                                                                                                                                                                  |
+| `highlight`                     | `None`  | The row drawn in the first color of the style (`C0`), the others in grey. With `None`, every row is `C0`.                                                                                                                                                        |
+| `axes`, `output_file`, `config` | `None`  | As in `plot.series`. With no `config.layout`, the panels are in one row.                                                                                                                                                                                         |
+
+`plot_forest` raises `ValueError` when there are no quantities, a quantity has no rows, `highlight` is not a row, or an estimate has no interval (a `ScenarioSummary` of one run), a centre outside its ends, a mapping without one of its keys or a tuple not of three values; the message names the quantity and the row.
 
 ## Next steps
 
@@ -5149,6 +5193,8 @@ print(round(at_fit.median), at_fit.lower)  # -72 None
 | A scenario sets a parameter the model does not have                                                | `ValueError` that names the scenario and the parameter                    |
 | A quantity reads a position the runs lack                                                          | `ValueError` that lists each such position with its quantity              |
 | A quantity is NaN in a run                                                                         | `ValueError` that names the quantity                                      |
+
+`plot_forest` draws these summaries, the summaries of a parameter sample and any other interval side by side, one panel per quantity and one row per scenario or method ([Plotting](https://munqu.github.io/commol/latest/guide/simulations/#compare-intervals-in-a-forest-plot)).
 
 ## Scores
 
@@ -8699,7 +8745,7 @@ The package root `commol` holds the main flow: build a model, choose its structu
 | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`commol.engines`](https://munqu.github.io/commol/latest/api/engines/index.md)                 | `ODESolver`, `StochasticEventsSettings`, `StochasticStepsSettings`; the result `ModelEngine`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | [`commol.description`](https://munqu.github.io/commol/latest/api/description/index.md)         | the result of `Model.describe`, `ModelDescription`, and its parts `Section`, `Text`, `Table`, `Equations`, `EquationGroup`, `Equation`, `StateGraph`, `GraphNode`, `GraphEdge`, `Matrix`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| [`commol.plotting`](https://munqu.github.io/commol/latest/api/plotting/index.md)               | `plot_compared`, `PlotConfig`; the methods `PRCCResult.plot`, `MorrisResult.plot`, `SobolResult.plot`, `ChaosResult.plot`, `ProfileResult.plot`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| [`commol.plotting`](https://munqu.github.io/commol/latest/api/plotting/index.md)               | `plot_compared`, `plot_forest`, `PlotConfig`; the methods `PRCCResult.plot`, `MorrisResult.plot`, `SobolResult.plot`, `ChaosResult.plot`, `ProfileResult.plot`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | [`commol.parallelism`](https://munqu.github.io/commol/latest/api/parallelism/index.md)         | `set_threads`, `threads`, `get_threads`, `get_levels`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | [`commol.distributions`](https://munqu.github.io/commol/latest/api/distributions/index.md)     | `Priors`, `Uniform`, `LogUniform`, `Beta`, `Normal`, `LogNormal`, `Gamma`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | [`commol.quantities`](https://munqu.github.io/commol/latest/api/quantities/index.md)           | `Level`, `Increments`, `ValueAt`, `Gain`, `Peak`, `PeakPosition`, `Trajectory`, `Ratio`, `quantity_schedule`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -25329,7 +25375,7 @@ def get_levels() -> Levels:
 
 [Back to API Reference](https://munqu.github.io/commol/latest/api/index.md)
 
-The module `commol.plotting`: `plot_compared` and the style of a figure, `PlotConfig`. The figures are read from the results they draw, and return a matplotlib `Figure`. `results.plot`, `replicates.plot` and `predictive.plot` give the figures of a run, of replicates and of a predictive: `plot.series()`, `plot.cumulative()` and `plot.observations()`; each accessor is on the page of the object that gives it: [Simulation](https://munqu.github.io/commol/latest/api/simulation/index.md) and [Uncertainty](https://munqu.github.io/commol/latest/api/uncertainty/index.md). The results of PRCC, Morris, Sobol and polynomial chaos, and the result of a profile likelihood, draw their figure with `plot()`. `plot_compared` draws several runs, replicates or predictives on the same panels. The figures need the optional extra `commol[plot]`. Guide: [Plotting](https://munqu.github.io/commol/latest/guide/simulations/#plotting).
+The module `commol.plotting`: `plot_compared`, `plot_forest` and the style of a figure, `PlotConfig`. The figures are read from the results they draw, and return a matplotlib `Figure`. `results.plot`, `replicates.plot` and `predictive.plot` give the figures of a run, of replicates and of a predictive: `plot.series()`, `plot.cumulative()` and `plot.observations()`; each accessor is on the page of the object that gives it: [Simulation](https://munqu.github.io/commol/latest/api/simulation/index.md) and [Uncertainty](https://munqu.github.io/commol/latest/api/uncertainty/index.md). The results of PRCC, Morris, Sobol and polynomial chaos, and the result of a profile likelihood, draw their figure with `plot()`. `plot_compared` draws several runs, replicates or predictives on the same panels, and `plot_forest` the central values and intervals of several results, one panel per quantity. The figures need the optional extra `commol[plot]`. Guide: [Plotting](https://munqu.github.io/commol/latest/guide/simulations/#plotting).
 
 ## plot_compared
 
@@ -25510,6 +25556,127 @@ def plot_compared(
         confidence_level=confidence_level,
         **kwargs,
     )
+```
+
+## plot_forest
+
+```python
+plot_forest(estimates: Mapping[str, Mapping[str, _Estimate]], reference: float | None = None, highlight: str | None = None, axes: Figure | None = None, output_file: str | None = None, config: PlotConfig | None = None) -> Figure
+```
+
+Draw a forest plot: one panel per quantity and one row per result, with the central value as a point and its interval as a line.
+
+The rows run from top to bottom in the order in which they first appear, and every panel names them. A quantity with no estimate of a row leaves that row empty. Each interval is drawn as given: the figure computes no quantile, so the level is the one each estimate was computed at.
+
+Parameters:
+
+| Name          | Type                                   | Description                                                                                                                                                                                                                                                                                                                                       | Default                                                                                                           |
+| ------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `estimates`   | `Mapping[str, Mapping[str, estimate]]` | For each quantity, the title of its panel, the estimate of each row. An estimate is an object with median, lower and upper (ParameterSample.summary(level)[name], a summary of Scenarios.summary or Scenarios.compare), a mapping with median, ci_lower and ci_upper (member_statistics, a block of a report), or a tuple (centre, lower, upper). | *required*                                                                                                        |
+| `reference`   | \`float                                | None\`                                                                                                                                                                                                                                                                                                                                            | Where to draw a dashed grey rule across every panel, such as 0. If None, no rule.                                 |
+| `highlight`   | \`str                                  | None\`                                                                                                                                                                                                                                                                                                                                            | A row drawn in the first color of the style (C0), the other rows in grey. If None, every row is C0.               |
+| `axes`        | \`Figure                               | None\`                                                                                                                                                                                                                                                                                                                                            | A figure of commol to draw on: each quantity is drawn on the Axes whose label is its name. If None, a new figure. |
+| `output_file` | \`str                                  | None\`                                                                                                                                                                                                                                                                                                                                            | Path to save the figure to. If None, the figure is only returned.                                                 |
+| `config`      | \`PlotConfig                           | None\`                                                                                                                                                                                                                                                                                                                                            | Layout and style. If None, the defaults, with the panels in one row.                                              |
+
+Returns:
+
+| Type     | Description            |
+| -------- | ---------------------- |
+| `Figure` | The matplotlib figure. |
+
+Raises:
+
+| Type          | Description                                                                                                                                                                                                                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValueError`  | If there are no quantities, a quantity has no rows, highlight is not a row, axes has no panel of a quantity, or an estimate has no interval (a summary of one run), a centre outside its ends, a mapping without one of its keys or a tuple not of three values (the message names the quantity and the row). |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                                                                                  |
+
+Examples:
+
+```pycon
+>>> figure = plot_forest(
+...     {"k1": {"bootstrap": bootstrap_summary["k1"], "by hand": (0.4, 0.3, 0.5)}},
+...     reference=0.0,
+...     highlight="bootstrap",
+... )
+```
+
+Source code in `commol/plotting/forest.py`
+
+```python
+def plot_forest(
+    estimates: Mapping[str, Mapping[str, _Estimate]],
+    reference: float | None = None,
+    highlight: str | None = None,
+    axes: "Figure | None" = None,
+    output_file: str | None = None,
+    config: "PlotConfig | None" = None,
+) -> "Figure":
+    """
+    Draw a forest plot: one panel per quantity and one row per result, with
+    the central value as a point and its interval as a line.
+
+    The rows run from top to bottom in the order in which they first appear,
+    and every panel names them. A quantity with no estimate of a row leaves
+    that row empty. Each interval is drawn as given: the figure computes no
+    quantile, so the level is the one each estimate was computed at.
+
+    Parameters
+    ----------
+    estimates : Mapping[str, Mapping[str, estimate]]
+        For each quantity, the title of its panel, the estimate of each row.
+        An estimate is an object with ``median``, ``lower`` and ``upper``
+        (``ParameterSample.summary(level)[name]``, a summary of
+        ``Scenarios.summary`` or ``Scenarios.compare``), a mapping with
+        ``median``, ``ci_lower`` and ``ci_upper`` (``member_statistics``, a
+        block of a report), or a tuple ``(centre, lower, upper)``.
+    reference : float | None
+        Where to draw a dashed grey rule across every panel, such as 0. If
+        None, no rule.
+    highlight : str | None
+        A row drawn in the first color of the style (``C0``), the other rows
+        in grey. If None, every row is ``C0``.
+    axes : Figure | None
+        A figure of commol to draw on: each quantity is drawn on the `Axes`
+        whose label is its name. If None, a new figure.
+    output_file : str | None
+        Path to save the figure to. If None, the figure is only returned.
+    config : PlotConfig | None
+        Layout and style. If None, the defaults, with the panels in one row.
+
+    Returns
+    -------
+    Figure
+        The matplotlib figure.
+
+    Raises
+    ------
+    ValueError
+        If there are no quantities, a quantity has no rows, `highlight` is not
+        a row, ``axes`` has no panel of a quantity, or an estimate has no
+        interval (a summary of one run), a centre outside its ends, a mapping
+        without one of its keys or a tuple not of three values (the message
+        names the quantity and the row).
+    ImportError
+        If matplotlib is not installed (``pip install 'commol[plot]'``).
+
+    Examples
+    --------
+    >>> figure = plot_forest(
+    ...     {"k1": {"bootstrap": bootstrap_summary["k1"], "by hand": (0.4, 0.3, 0.5)}},
+    ...     reference=0.0,
+    ...     highlight="bootstrap",
+    ... )
+    """
+    from commol.plotting.config import PlotConfig
+    from commol.plotting.figures import chart_figure
+
+    charts = forest_charts(estimates, reference, highlight)
+    config = config or PlotConfig()
+    if config.layout is None:
+        config = config.model_copy(update={"layout": (1, len(charts))})
+    return chart_figure(charts, output_file, config, axes, "Forest")
 ```
 
 ## plot
@@ -40982,6 +41149,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- `commol.plotting.plot_forest({quantity: {row: estimate}}, reference=..., highlight=...)`: a forest plot, one panel per quantity and one row per result or method, with the central value as a point and its interval as a line, an optional dashed rule (such as 0) and one row in color. An estimate is a `ParameterSummary` (`ParameterSample.summary`), a `ScenarioSummary` (`Scenarios.summary`, `Scenarios.compare`), the mapping of `member_statistics` or of a block of a report, or a tuple `(centre, lower, upper)`, drawn as given. See [Compare intervals in a forest plot](https://munqu.github.io/commol/latest/guide/simulations/#compare-intervals-in-a-forest-plot).
 - `ObservedDataPoint(background=...)`: a known number, 0 or more and 0 by default, added to the prediction of the observation after its scale and its factor, in the units of `value`: a calibrated factor does not multiply it, and a count model reads a mean above 0 where the model gives 0. An observation with `parts=K` has `background / K` in each part. The loss, the likelihood, the predictive, the scores, the figures, the `observed` block of a report (`backgrounds`) and a `PredictionSpec(background=...)` of a prediction profile read it; a cumulative figure takes it from each observed value. See [Known backgrounds](https://munqu.github.io/commol/latest/guide/calibration-observations/#known-backgrounds).
 - `commol.dependence`: whether the values of each series are independent, and how strongly they depend. `series_dependence(values, observations, max_lag, replicates, confidence_level, seed)` reads any values, one per observation; `residual_dependence(predictive, observations, noise, max_lag, randomizations, reference, confidence_level)` reads the quantile residuals (`DistributionNoise()`) or the additive residuals (`NoNoise()`) of a predictive. Each series, read on the grid of its smallest spacing with each lag over its pairs, has its autocorrelations, the robust portmanteau `Q̃` of Dalla, Giraitis and Phillips (2022) with its p-value, and the integrated autocorrelation time `τ` by Geyer's initial monotone sequence with its band; the series together have their correlations and the factor by which the dependence multiplies the information. The required `max_lag`, a whole number of at least 1, is the largest lag of the autocorrelations and of `Q̃`, in steps of the grid of each series. The required `reference` is `AtParameters(replicates)`, for held-out data, or `Refitted(replicates, starts=1)`, which refits data drawn at the fit and holds for the data of the fit. `Q̃` sums only the lags of 4 pairs or more: `few_pairs` gives the others with their pairs, and a series with no lag left has no `Q̃`, with its `portmanteau_reason`. The result is `SeriesDependence`. See [Dependence](https://munqu.github.io/commol/latest/guide/uncertainty/dependence/index.md).
 - `commol.scores.quantile_residuals(predictive, observations, DistributionNoise())`: the randomized quantile residuals of Dunn and Smyth (1996), `Φ⁻¹` of the PIT of the mixture of the observation models over the draws, read from the nearer tail, so a value far in the upper tail has a finite residual. They are standard normal for data the predictive did not see; another noise raises a `TypeError`. The engine gives both tails of every observation model, sums of parts included, from special functions now in `commol-statistics`. See [Quantile residuals](https://munqu.github.io/commol/latest/guide/uncertainty/#quantile-residuals).

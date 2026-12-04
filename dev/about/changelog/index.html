@@ -5568,6 +5568,15 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <h2 id="unreleased">[Unreleased]<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <h3 id="added">Added<a class="headerlink" href="#added" title="Permanent link">&para;</a></h3>
 <ul>
+<li><code>commol.plotting.plot_forest({quantity: {row: estimate}}, reference=...,
+  highlight=...)</code>: a forest plot, one panel per quantity and one row per
+  result or method, with the central value as a point and its interval as a
+  line, an optional dashed rule (such as 0) and one row in color. An estimate
+  is a <code>ParameterSummary</code> (<code>ParameterSample.summary</code>), a <code>ScenarioSummary</code>
+  (<code>Scenarios.summary</code>, <code>Scenarios.compare</code>), the mapping of
+  <code>member_statistics</code> or of a block of a report, or a tuple <code>(centre, lower,
+  upper)</code>, drawn as given. See
+  <a href="../../guide/simulations/#compare-intervals-in-a-forest-plot">Compare intervals in a forest plot</a>.</li>
 <li><code>ObservedDataPoint(background=...)</code>: a known number, 0 or more and 0 by
   default, added to the prediction of the observation after its scale and its
   factor, in the units of <code>value</code>: a calibrated factor does not multiply it,

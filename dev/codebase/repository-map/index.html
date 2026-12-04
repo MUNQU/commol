@@ -4973,7 +4973,7 @@ results.</p>
 </tr>
 <tr>
 <td><code>plotting/</code></td>
-<td>The one drawing layer, which knows no result: <code>PlotConfig</code>, the settings of a figure, and its presets (<code>config.py</code>); <code>plot_compared</code>, the figure of several results on the same panels (<code>compared.py</code>), which reads each through its <code>plot</code> accessor (<code>PanelSource</code>, <code>Plotted</code>); the drawing functions (<code>plotting/figures.py</code>, the only module that imports matplotlib: <code>series_figure</code>, <code>cumulative_figure</code>, <code>observations_figure</code>, <code>chart_figure</code>); the data types of a panel and the helpers that build one, without matplotlib (<code>plotting/panels.py</code>); and the data types of a chart of a result with one figure (<code>plotting/charts.py</code>).</td>
+<td>The one drawing layer, which knows no result: <code>PlotConfig</code>, the settings of a figure, and its presets (<code>config.py</code>); <code>plot_compared</code>, the figure of several results on the same panels (<code>compared.py</code>), which reads each through its <code>plot</code> accessor (<code>PanelSource</code>, <code>Plotted</code>); <code>plot_forest</code>, the forest plot of the intervals of several results, from their summaries (<code>Summarized</code>) or plain values (<code>forest.py</code>), drawn as charts; the drawing functions (<code>plotting/figures.py</code>, the only module that imports matplotlib: <code>series_figure</code>, <code>cumulative_figure</code>, <code>observations_figure</code>, <code>chart_figure</code>); the data types of a panel and the helpers that build one, without matplotlib (<code>plotting/panels.py</code>); and the data types of a chart of a result with one figure (<code>plotting/charts.py</code>).</td>
 <td>An import of a result; computation of results; a public drawing function.</td>
 </tr>
 </tbody>
@@ -5099,7 +5099,7 @@ results.</p>
 <tr>
 <td>Change a figure</td>
 <td><code>py-commol/commol/plotting/</code> (<code>plotting/panels.py</code> and <code>charts.py</code>, the data types; <code>figures.py</code>, the drawing)</td>
-<td>the panels or charts of the result (<code>_simulation/plots.py</code> and <code>_simulation/panels.py</code>; <code>uncertainty/plots.py</code> and <code>uncertainty/panels.py</code>; <code>sensitivity/plots.py</code>; <code>profiles/plots.py</code>), <code>plotting/compared.py</code> (<code>plot_compared</code>), <code>docs/guide/simulations.md</code> (Plotting), <code>docs/codebase/decisions/figures.md</code></td>
+<td>the panels or charts of the result (<code>_simulation/plots.py</code> and <code>_simulation/panels.py</code>; <code>uncertainty/plots.py</code> and <code>uncertainty/panels.py</code>; <code>sensitivity/plots.py</code>; <code>profiles/plots.py</code>), <code>plotting/compared.py</code> (<code>plot_compared</code>), <code>plotting/forest.py</code> (<code>plot_forest</code>), <code>docs/guide/simulations.md</code> (Plotting), <code>docs/codebase/decisions/figures.md</code></td>
 </tr>
 <tr>
 <td>Add a function, a variable or an operator to rate expressions, or change their grammar</td>

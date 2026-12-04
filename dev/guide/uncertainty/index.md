@@ -260,6 +260,8 @@ print(round(at_fit.median), at_fit.lower)  # -72 None
 | A quantity reads a position the runs lack                                                          | `ValueError` that lists each such position with its quantity              |
 | A quantity is NaN in a run                                                                         | `ValueError` that names the quantity                                      |
 
+`plot_forest` draws these summaries, the summaries of a parameter sample and any other interval side by side, one panel per quantity and one row per scenario or method ([Plotting](https://munqu.github.io/commol/latest/guide/simulations/#compare-intervals-in-a-forest-plot)).
+
 ## Scores
 
 The functions of `commol.scores` compare a predictive with observations, and return a `Score`: the value of each observation, the mean of each series and the overall mean. Which observations to score and the observation noise are arguments with no default: score data the method did not see, such as the held-out positions above, and say whether you score a band of the model (`NoNoise()`) or a prediction interval (`ResidualNoise(...)`, `DistributionNoise()`).
