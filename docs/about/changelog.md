@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `commol.plotting.plot_forest({quantity: {row: estimate}}, reference=...,
+  highlight=...)`: a forest plot, one panel per quantity and one row per
+  result or method, with the central value as a point and its interval as a
+  line, an optional dashed rule (such as 0) and one row in color. An estimate
+  is a `ParameterSummary` (`ParameterSample.summary`), a `ScenarioSummary`
+  (`Scenarios.summary`, `Scenarios.compare`), the mapping of
+  `member_statistics` or of a block of a report, or a tuple `(centre, lower,
+  upper)`, drawn as given. See
+  [Compare intervals in a forest plot](../guide/simulations.md#compare-intervals-in-a-forest-plot).
 - `ObservedDataPoint(background=...)`: a known number, 0 or more and 0 by
   default, added to the prediction of the observation after its scale and its
   factor, in the units of `value`: a calibrated factor does not multiply it,
