@@ -494,6 +494,7 @@ pip install 'commol[plot]'
 | [`Predictive`](uncertainty/index.md#the-predictive) | `predictive.plot.series(…)` and `predictive.plot.cumulative(…)`: the weighted median of the draws and their band of `confidence_level`, with no other run. `predictive.plot.observations(…)`: the median and the band of each observed series. |
 | The results of [sensitivity methods](uncertainty/sensitivity.md#plots) and of [profiles](uncertainty/profiles.md#plots) | `result.plot(…)` |
 | Several runs, replicates or predictives | `plot_compared({label: result}, …)`: each result on the same panels, one per series or, with `panels="observations"`, one per observed series ([compare results](#compare-results-on-the-same-panels)). |
+| The central values and intervals of several results or methods | `plot_forest({quantity: {row: estimate}}, …)`: a forest plot, one panel per quantity and one row per result ([compare intervals](#compare-intervals-in-a-forest-plot)). |
 
 A figure draws one panel per series and returns the matplotlib `Figure`. It
 reads the name and the unit of each series from the model of the results
@@ -736,6 +737,58 @@ an observation or at the start of its window, also raises `ValueError`.
 `plot_compared` takes no `calibration_result`: a run or replicates read an
 observation with a factor as if the factor were 1, and log one warning for
 each factor. A predictive reads the factors of each draw.
+
+### Compare intervals in a forest plot
+
+`plot_forest({quantity: {row: estimate}}, …)` draws one panel per quantity and
+one row per result or method: the central value as a point, its interval as a
+line. Each estimate is drawn as its source computed it: the figure computes no
+quantile, so the level of an interval is the level its source was asked for,
+with the one weighted quantile of the engine. The sources can be mixed in one
+figure.
+
+| Estimate | Source |
+|---|---|
+| An object with `median`, `lower` and `upper` | `ParameterSample.summary(level)[name]` of the sample of any method (`result.sample`); a `ScenarioSummary` of [`Scenarios.summary` or `Scenarios.compare`](uncertainty/index.md#scenarios) |
+| A mapping with `median`, `ci_lower` and `ci_upper` | [`member_statistics`](uncertainty/index.md#the-one-quantile) of a quantity across draws (such as `Predictive.quantities`, with `predictive.weights`), or a block of a report |
+| A tuple `(centre, lower, upper)` | Values from anywhere else |
+
+```python
+from commol.plotting import plot_forest
+from commol.uncertainty import ParameterSample, SampleMethod, member_statistics
+
+sample = ParameterSample.equally_weighted(
+    names=["k1", "k2"],
+    bounds=[(0.0, 1.0), (0.0, 1.0)],
+    values=[[0.28, 0.09], [0.30, 0.10], [0.33, 0.11], [0.31, 0.12], [0.29, 0.10]],
+    method=SampleMethod(name="by hand"),
+)
+summary = sample.summary(0.9)
+shift = member_statistics([k1 - 0.3 for k1, _ in sample.values], 0.9)
+
+figure = plot_forest(
+    {
+        "k1": {"sample": summary["k1"], "by hand": (0.3, 0.25, 0.36)},
+        "k1 - 0.3": {"sample": shift, "by hand": (0.0, -0.05, 0.06)},
+    },
+    reference=0.0,
+    highlight="sample",
+)
+print([label.get_text() for label in figure.axes[0].get_yticklabels()])  # ['by hand', 'sample']
+```
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `estimates` | — | For each quantity, the title of its panel and the label of its `Axes`, the estimate of each row. The rows run from top to bottom in the order in which they first appear, and every panel names them; a quantity with no estimate of a row leaves the row empty. |
+| `reference` | `None` | Where to draw a dashed grey rule across every panel, such as 0. |
+| `highlight` | `None` | The row drawn in the first color of the style (`C0`), the others in grey. With `None`, every row is `C0`. |
+| `axes`, `output_file`, `config` | `None` | As in `plot.series`. With no `config.layout`, the panels are in one row. |
+
+`plot_forest` raises `ValueError` when there are no quantities, a quantity
+has no rows, `highlight` is not a row, or an estimate has no interval (a
+`ScenarioSummary` of one run), a centre outside its ends, a mapping without
+one of its keys or a tuple not of three values; the message names the
+quantity and the row.
 
 ## Next steps
 

@@ -41,7 +41,7 @@ A choice among names is a string, such as `loss_function="sse"`.
 |---|---|
 | [`commol.engines`](engines.md) | `ODESolver`, `StochasticEventsSettings`, `StochasticStepsSettings`; the result `ModelEngine` |
 | [`commol.description`](description.md) | the result of `Model.describe`, `ModelDescription`, and its parts `Section`, `Text`, `Table`, `Equations`, `EquationGroup`, `Equation`, `StateGraph`, `GraphNode`, `GraphEdge`, `Matrix` |
-| [`commol.plotting`](plotting.md) | `plot_compared`, `PlotConfig`, `SeriesSum`; the methods `PRCCResult.plot`, `MorrisResult.plot`, `SobolResult.plot`, `ChaosResult.plot`, `ProfileResult.plot` |
+| [`commol.plotting`](plotting.md) | `plot_compared`, `plot_forest`, `PlotConfig`, `SeriesSum`; the methods `PRCCResult.plot`, `MorrisResult.plot`, `SobolResult.plot`, `ChaosResult.plot`, `ProfileResult.plot` |
 | [`commol.parallelism`](parallelism.md) | `set_threads`, `threads`, `get_threads`, `get_levels` |
 | [`commol.distributions`](distributions.md) | `Priors`, `Uniform`, `LogUniform`, `Beta`, `Normal`, `LogNormal`, `Gamma` |
 | [`commol.quantities`](quantities.md) | `Level`, `Increments`, `ValueAt`, `Gain`, `Peak`, `PeakPosition`, `Trajectory`, `Ratio`, `quantity_schedule` |

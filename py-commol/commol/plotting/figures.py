@@ -35,7 +35,7 @@ except ModuleNotFoundError as error:
 
 from commol.commol_rs import _commol_rs as commol_rs
 from commol.plotting import panels as _panels
-from commol.plotting.charts import Chart, Line, Point
+from commol.plotting.charts import Bars, Chart, Interval, Line, Point
 from commol.plotting.config import PlotConfig
 from commol.plotting.panels import (
     Plotted,
@@ -282,26 +282,7 @@ def chart_figure(
 def _draw_chart(ax: Axes, chart: Chart) -> None:
     """Draw the marks, the rules and the labels of one chart."""
     for mark in chart.marks:
-        if isinstance(mark, Line):
-            ax.plot(
-                mark.positions,
-                mark.values,
-                marker="o",
-                label=mark.label,
-                markersize=mark.size,
-            )
-        elif isinstance(mark, Point):
-            ax.scatter([mark.position], [mark.value], label=mark.label)
-            ax.annotate(mark.label, (mark.position, mark.value))
-        else:
-            ax.bar(
-                mark.places,
-                mark.heights,
-                mark.width,
-                yerr=mark.errors,
-                capsize=3,
-                label=mark.label,
-            )
+        _draw_mark(ax, mark)
     for rule in chart.rules:
         if rule.vertical:
             ax.axvline(
@@ -314,6 +295,9 @@ def _draw_chart(ax: Axes, chart: Chart) -> None:
     if chart.ticks is not None:
         ax.set_xticks(range(len(chart.ticks)))
         ax.set_xticklabels(chart.ticks)
+    if chart.y_ticks is not None:
+        ax.set_yticks(range(len(chart.y_ticks)))
+        ax.set_yticklabels(chart.y_ticks)
     if chart.x_label is not None:
         ax.set_xlabel(chart.x_label)
     ax.set_ylabel(chart.y_label)
@@ -322,6 +306,46 @@ def _draw_chart(ax: Axes, chart: Chart) -> None:
     ax.set_title(chart.name)
     if chart.legend:
         ax.legend()
+
+
+def _draw_mark(ax: Axes, mark: Line | Point | Bars | Interval) -> None:
+    """Draw one mark of a chart."""
+    if isinstance(mark, Line):
+        ax.plot(
+            mark.positions,
+            mark.values,
+            marker="o",
+            label=mark.label,
+            markersize=mark.size,
+        )
+    elif isinstance(mark, Point):
+        ax.scatter([mark.position], [mark.value], label=mark.label)
+        ax.annotate(mark.label, (mark.position, mark.value))
+    elif isinstance(mark, Interval):
+        _draw_interval(ax, mark)
+    else:
+        ax.bar(
+            mark.places,
+            mark.heights,
+            mark.width,
+            yerr=mark.errors,
+            capsize=3,
+            label=mark.label,
+        )
+
+
+def _draw_interval(ax: Axes, mark: Interval) -> None:
+    """Draw an interval: a line between its ends and a point at its centre."""
+    color = "grey" if mark.muted else "C0"
+    span = [mark.lower, mark.upper]
+    across = [mark.position, mark.position]
+    ends, centre = (
+        ((span, across), ([mark.centre], [mark.position]))
+        if mark.horizontal
+        else ((across, span), ([mark.position], [mark.centre]))
+    )
+    ax.plot(*ends, color=color, linewidth=2, solid_capstyle="round")
+    ax.plot(*centre, marker="o", linestyle="none", color=color, label=mark.label)
 
 
 def _draw_observation_panel(
