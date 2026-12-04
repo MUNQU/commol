@@ -2088,7 +2088,7 @@ class PredictivePlot:
         output_file: str | None = None,
         observed_data: "list[ObservedDataPoint] | None" = None,
         config: "PlotConfig | None" = None,
-        series: list[str] | None = None,
+        series: "list[str | SeriesSum] | None" = None,
         show_legend: bool = True,
         position_label: Callable[[float], str] | None = None,
         tick_every: float | None = None,
@@ -2117,7 +2117,7 @@ class PredictivePlot:
             they set the operator each draw is read through.
         config : PlotConfig | None
             Layout and style. If None, the defaults.
-        series : list[str] | None
+        series : list[str | SeriesSum] | None
             What to draw, as in `ResultsPlot.series`.
         show_legend : bool
             Whether each panel shows its legend.
@@ -2146,12 +2146,14 @@ class PredictivePlot:
         Raises
         ------
         ValueError
-            If an observation names an unknown output or factor, the
-            confidence level is out of range, or ``axes`` has no panel of a
+            If an observation names an unknown output or factor; a
+            `SeriesSum` of ``series`` has the label of an output, of a bin or
+            accumulator id or of another sum, or sums an output twice; the
+            confidence level is out of range; or ``axes`` has no panel of a
             series.
         KeyError
-            If an entry of ``series`` is neither an output nor a bin or
-            accumulator id of the model.
+            If an entry of ``series``, or a series of a `SeriesSum`, is
+            neither an output nor a bin or accumulator id of the model.
         ImportError
             If matplotlib is not installed (``pip install 'commol[plot]'``).
         """
@@ -2176,7 +2178,7 @@ class PredictivePlot:
         output_file: str | None = None,
         observed_data: "list[ObservedDataPoint] | None" = None,
         config: "PlotConfig | None" = None,
-        series: list[str] | None = None,
+        series: "list[str | SeriesSum] | None" = None,
         confidence_level: float = 0.95,
         axes: "Figure | None" = None,
         **kwargs: str | int | float | bool | None,
@@ -2195,7 +2197,7 @@ class PredictivePlot:
             scale and by the weighted median of its factor in the sample.
         config : PlotConfig | None
             Layout, size and style. If None, the defaults.
-        series : list[str] | None
+        series : list[str | SeriesSum] | None
             What to draw, as in `ResultsPlot.series`.
         confidence_level : float
             The level of the band, strictly between 0 and 1.
@@ -2214,12 +2216,14 @@ class PredictivePlot:
         ValueError
             If an observation with a factor names a factor the problem does
             not have, a parameter that is not a factor, an unknown output, or
-            a position or a window start the engine does not accept; the
-            confidence level is out of range; or ``axes`` has no panel of a
+            a position or a window start the engine does not accept; a
+            `SeriesSum` of ``series`` has the label of an output, of a bin or
+            accumulator id or of another sum, or sums an output twice;
+            the confidence level is out of range; or ``axes`` has no panel of a
             series.
         KeyError
-            If an entry of ``series`` is neither an output nor a bin or
-            accumulator id of the model.
+            If an entry of ``series``, or a series of a `SeriesSum`, is
+            neither an output nor a bin or accumulator id of the model.
         ImportError
             If matplotlib is not installed (``pip install 'commol[plot]'``).
         """
@@ -2326,7 +2330,7 @@ class PredictivePlot:
         self,
         confidence_level: float,
         observed_data: "list[ObservedDataPoint]",
-        series: list[str],
+        series: "Sequence[str | SeriesSum]",
     ) -> list[Panel]:
         """The panels of `series`, as `series` draws them."""
         return predictive_panels(
@@ -2388,7 +2392,7 @@ def __init__(self, predictive: "Predictive") -> None:
 #### series
 
 ```python
-series(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, config: PlotConfig | None = None, series: list[str] | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', prediction_intervals: PredictionIntervalsData | None = None, confidence_level: float = 0.95, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
+series(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', prediction_intervals: PredictionIntervalsData | None = None, confidence_level: float = 0.95, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw the weighted median of the draws of each series and their band, one panel per series.
@@ -2402,7 +2406,7 @@ Parameters:
 | `output_file`          | \`str                      | None\`                                           | Path to save the figure to. If None, the figure is only returned.                                               |
 | `observed_data`        | \`list[ObservedDataPoint]  | None\`                                           | Observations, each drawn as a point on the panel of its label; they set the operator each draw is read through. |
 | `config`               | \`PlotConfig               | None\`                                           | Layout and style. If None, the defaults.                                                                        |
-| `series`               | \`list[str]                | None\`                                           | What to draw, as in ResultsPlot.series.                                                                         |
+| `series`               | \`list\[str                | SeriesSum\]                                      | None\`                                                                                                          |
 | `show_legend`          | `bool`                     | Whether each panel shows its legend.             | `True`                                                                                                          |
 | `position_label`       | \`Callable\[[float], str\] | None\`                                           | Turns a position into a tick label, as in ResultsPlot.series.                                                   |
 | `tick_every`           | \`float                    | None\`                                           | The distance between labelled positions, as in ResultsPlot.series.                                              |
@@ -2420,11 +2424,11 @@ Returns:
 
 Raises:
 
-| Type          | Description                                                                                                                  |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `ValueError`  | If an observation names an unknown output or factor, the confidence level is out of range, or axes has no panel of a series. |
-| `KeyError`    | If an entry of series is neither an output nor a bin or accumulator id of the model.                                         |
-| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                 |
+| Type          | Description                                                                                                                                                                                                                                           |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValueError`  | If an observation names an unknown output or factor; a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; the confidence level is out of range; or axes has no panel of a series. |
+| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                                                                                                                     |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                          |
 
 Source code in `commol/uncertainty/plots.py`
 
@@ -2434,7 +2438,7 @@ def series(
     output_file: str | None = None,
     observed_data: "list[ObservedDataPoint] | None" = None,
     config: "PlotConfig | None" = None,
-    series: list[str] | None = None,
+    series: "list[str | SeriesSum] | None" = None,
     show_legend: bool = True,
     position_label: Callable[[float], str] | None = None,
     tick_every: float | None = None,
@@ -2463,7 +2467,7 @@ def series(
         they set the operator each draw is read through.
     config : PlotConfig | None
         Layout and style. If None, the defaults.
-    series : list[str] | None
+    series : list[str | SeriesSum] | None
         What to draw, as in `ResultsPlot.series`.
     show_legend : bool
         Whether each panel shows its legend.
@@ -2492,12 +2496,14 @@ def series(
     Raises
     ------
     ValueError
-        If an observation names an unknown output or factor, the
-        confidence level is out of range, or ``axes`` has no panel of a
+        If an observation names an unknown output or factor; a
+        `SeriesSum` of ``series`` has the label of an output, of a bin or
+        accumulator id or of another sum, or sums an output twice; the
+        confidence level is out of range; or ``axes`` has no panel of a
         series.
     KeyError
-        If an entry of ``series`` is neither an output nor a bin or
-        accumulator id of the model.
+        If an entry of ``series``, or a series of a `SeriesSum`, is
+        neither an output nor a bin or accumulator id of the model.
     ImportError
         If matplotlib is not installed (``pip install 'commol[plot]'``).
     """
@@ -2521,7 +2527,7 @@ def series(
 #### cumulative
 
 ```python
-cumulative(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, config: PlotConfig | None = None, series: list[str] | None = None, confidence_level: float = 0.95, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
+cumulative(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, confidence_level: float = 0.95, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw the weighted median and the band of the running total of each series across the draws, one panel per series.
@@ -2533,7 +2539,7 @@ Parameters:
 | `output_file`      | \`str                     | None\`                                           | Path to save the figure to. If None, the figure is only returned.                                                                                                                              |
 | `observed_data`    | \`list[ObservedDataPoint] | None\`                                           | Observations, drawn as their running total on the panel of their label. Each observation, less its background, is divided by its scale and by the weighted median of its factor in the sample. |
 | `config`           | \`PlotConfig              | None\`                                           | Layout, size and style. If None, the defaults.                                                                                                                                                 |
-| `series`           | \`list[str]               | None\`                                           | What to draw, as in ResultsPlot.series.                                                                                                                                                        |
+| `series`           | \`list\[str               | SeriesSum\]                                      | None\`                                                                                                                                                                                         |
 | `confidence_level` | `float`                   | The level of the band, strictly between 0 and 1. | `0.95`                                                                                                                                                                                         |
 | `axes`             | \`Figure                  | None\`                                           | A figure of commol to draw on, as in ResultsPlot.series.                                                                                                                                       |
 | `**kwargs`         | \`str                     | int                                              | float                                                                                                                                                                                          |
@@ -2546,11 +2552,11 @@ Returns:
 
 Raises:
 
-| Type          | Description                                                                                                                                                                                                                                                        |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ValueError`  | If an observation with a factor names a factor the problem does not have, a parameter that is not a factor, an unknown output, or a position or a window start the engine does not accept; the confidence level is out of range; or axes has no panel of a series. |
-| `KeyError`    | If an entry of series is neither an output nor a bin or accumulator id of the model.                                                                                                                                                                               |
-| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                                       |
+| Type          | Description                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValueError`  | If an observation with a factor names a factor the problem does not have, a parameter that is not a factor, an unknown output, or a position or a window start the engine does not accept; a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; the confidence level is out of range; or axes has no panel of a series. |
+| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                                                                                                                                                                                                                                                           |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                                                                                                                                                                |
 
 Source code in `commol/uncertainty/plots.py`
 
@@ -2560,7 +2566,7 @@ def cumulative(
     output_file: str | None = None,
     observed_data: "list[ObservedDataPoint] | None" = None,
     config: "PlotConfig | None" = None,
-    series: list[str] | None = None,
+    series: "list[str | SeriesSum] | None" = None,
     confidence_level: float = 0.95,
     axes: "Figure | None" = None,
     **kwargs: str | int | float | bool | None,
@@ -2579,7 +2585,7 @@ def cumulative(
         scale and by the weighted median of its factor in the sample.
     config : PlotConfig | None
         Layout, size and style. If None, the defaults.
-    series : list[str] | None
+    series : list[str | SeriesSum] | None
         What to draw, as in `ResultsPlot.series`.
     confidence_level : float
         The level of the band, strictly between 0 and 1.
@@ -2598,12 +2604,14 @@ def cumulative(
     ValueError
         If an observation with a factor names a factor the problem does
         not have, a parameter that is not a factor, an unknown output, or
-        a position or a window start the engine does not accept; the
-        confidence level is out of range; or ``axes`` has no panel of a
+        a position or a window start the engine does not accept; a
+        `SeriesSum` of ``series`` has the label of an output, of a bin or
+        accumulator id or of another sum, or sums an output twice;
+        the confidence level is out of range; or ``axes`` has no panel of a
         series.
     KeyError
-        If an entry of ``series`` is neither an output nor a bin or
-        accumulator id of the model.
+        If an entry of ``series``, or a series of a `SeriesSum`, is
+        neither an output nor a bin or accumulator id of the model.
     ImportError
         If matplotlib is not installed (``pip install 'commol[plot]'``).
     """

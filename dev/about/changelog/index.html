@@ -5568,6 +5568,14 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <h2 id="unreleased">[Unreleased]<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <h3 id="added">Added<a class="headerlink" href="#added" title="Permanent link">&para;</a></h3>
 <ul>
+<li><code>commol.plotting.SeriesSum(label, series)</code>: an entry of <code>series</code> of
+  <code>plot.series</code>, <code>plot.cumulative</code> and <code>plot_compared</code> that draws the sum of
+  several output names, bin or accumulator ids on one panel, under its own
+  label. Replicates and draws are summed first, so the band of the sum is the
+  band of the sums of each replicate or draw, with the weights of the draws;
+  with <code>window</code>, the line is the gain of the sum over each window. The panel
+  draws the observations of its label. See
+  <a href="../../guide/simulations/#a-panel-of-a-sum">A panel of a sum</a>.</li>
 <li><code>commol.plotting.plot_forest({quantity: {row: estimate}}, reference=...,
   highlight=...)</code>: a forest plot, one panel per quantity and one row per
   result or method, with the central value as a point and its interval as a

@@ -4099,6 +4099,10 @@ builds the data of its figures, and <code>plotting/</code> draws them:</p>
 <td>The drawing functions: <code>series_figure</code>, <code>cumulative_figure</code>, <code>observations_figure</code>, <code>chart_figure</code> and the figure of a comparison. Only this module imports matplotlib.</td>
 </tr>
 <tr>
+<td><code>plotting/sums.py</code></td>
+<td><code>SeriesSum</code>: the series a summed panel adds up, and its label.</td>
+</tr>
+<tr>
 <td><code>plotting/panels.py</code>, <code>plotting/charts.py</code></td>
 <td>The data types of a panel (name, unit, line, band, observed values, prediction intervals; <code>ComparedPanel</code>, a line and a band per result; <code>ObservationPanel</code>, the model, band and window at each observation; <code>ComparedObservationPanel</code>, a model and a band per result at each observation) and the helpers that build one; the data types of a chart (<code>Line</code>, <code>Point</code>, <code>Bars</code>, <code>Interval</code>, <code>Rule</code>, <code>Chart</code>). Neither imports matplotlib.</td>
 </tr>
@@ -4153,6 +4157,10 @@ builds the data of its figures, and <code>plotting/</code> draws them:</p>
 <td><code>plot_compared</code> is the one public function of a comparison, so a second function for the observed series would double its checks of the outputs, its colors and its <code>axes=</code>. <code>series</code> and <code>window</code> raise <code>ValueError</code> with <code>panels="observations"</code>: the labels set the panels, and each observation its own window.</td>
 </tr>
 <tr>
+<td>A panel of several series is an entry of <code>series</code>, <code>SeriesSum(label, series)</code> (<code>plotting/sums.py</code>), resolved by <code>PanelOutputs</code> (<code>components</code>, <code>label</code>) into the outputs it sums; it draws the observations of its label</td>
+<td>One idea, one name: a panel is an entry of <code>series</code>, so a sum is one too and keeps its place among them; an argument <code>sums={label: [...]}</code> would be a second path to a panel, and a string such as <code>"A+B"</code> would parse names. <code>PanelOutputs</code> is the one place that resolves a series, so every reader (<code>_model_line</code>, <code>spread</code> of the replicates, <code>Predictive.series_band</code>, <code>at_observations</code>, the windows) reduces each replicate or draw to the sum before the band, as for a bin id: the band of a sum is the band of the sums, never the sum of the bands. A sum of the observations of the parts would need a choice of the labels that cover it, the same positions and windows, and equal scales, factors and backgrounds, a judgment hidden in the library; the observations of the label are those the user wrote for the total. A label that names an output, an id or another sum is refused: an entry of that name would read the sum.</td>
+</tr>
+<tr>
 <td>The band of <code>plot.observations</code> says in its legend that it has no observation noise</td>
 <td>It is the band of the model across replicates or draws, read with <code>NoNoise()</code>: not a prediction interval of the observations.</td>
 </tr>
@@ -4172,6 +4180,9 @@ builds the data of its figures, and <code>plotting/</code> draws them:</p>
 <code>test_a_figure_draws_on_given_axes</code>), <code>tests/plotting/test_compared.py</code>
 (<code>test_compared_runs_share_the_panels</code>, <code>test_compared_runs_need_the_same_outputs</code>,
 <code>test_compared_results_draw_a_panel_per_observed_series</code>),
+<code>tests/plotting/test_summed_series.py</code> (<code>TestBands::test_the_band_of_replicates_is_the_band_of_their_sums</code>,
+<code>TestBands::test_the_band_of_a_predictive_is_the_weighted_band_of_its_sums</code>,
+<code>TestRules::test_a_sum_is_refused</code>),
 <code>tests/plotting/test_forest.py</code> (<code>test_each_panel_has_a_row_per_result_drawn_as_its_source_gives_it</code>),
 <code>tests/plotting/test_observed_series.py</code> (<code>test_each_observed_point_is_read_through_its_own_window</code>,
 <code>test_a_windowed_value_is_drawn_as_a_step_over_its_window</code>) and

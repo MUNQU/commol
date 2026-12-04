@@ -3201,7 +3201,7 @@ results.plot.series(
 | Argument                                  | Default                                        | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | ----------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `output_file`                             | `None`                                         | Where to save the figure. `None` only returns it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `series`                                  | `None` (every output)                          | What to draw, one panel each: an output name (`B_g1`) or a bin or accumulator id (`B`), which draws the sum of its outputs (`ModelStructure.outputs_by_source`). An exact output name wins. An unknown entry raises `ValueError`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `series`                                  | `None` (every output)                          | What to draw, one panel each: an output name (`B_g1`), a bin or accumulator id (`B`), which draws the sum of its outputs (`ModelStructure.outputs_by_source`), or a [`SeriesSum`](#a-panel-of-a-sum), which draws the sum of several series under its own label. An exact output name wins. An unknown entry raises `ValueError`.                                                                                                                                                                                                                                                                                                                                                                                         |
 | `observed_data`                           | `None`                                         | [`ObservedDataPoint`](https://munqu.github.io/commol/latest/guide/calibration-observations/index.md)s to draw on the panel of their `label`, at their positions (a differential model may observe between integers). When the observations of a series share one sum of outputs, one factor, one `scale` and one `background` and have no window, the model line covers every position of the results. Otherwise the line joins the model value of each observation at its position, read through its own outputs, `window`, `scale`, factor and `background` as the loss reads it (`ValueError` when the results have no value at a position or a window start). A predictive reads each draw through the same operator. |
 | `calibration_result`                      | `None`                                         | Runs and replicates only. A [`CalibrationResult`](https://munqu.github.io/commol/latest/guide/calibration/#results) gives the values of the [factors](https://munqu.github.io/commol/latest/guide/calibration-observations/#partial-observations-factors) that multiply the model; without it, each factor counts as 1, with one warning for each factor. The `scale` and the `background` of each observation apply in both cases. A predictive reads the factors of each draw.                                                                                                                                                                                                                                          |
 | `confidence_level`                        | `0.95`                                         | Replicates and predictives only. The level of the band.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -3234,6 +3234,39 @@ observed = [
 ]
 results.plot.series(output_file="with_data.png", observed_data=observed)
 ```
+
+### A panel of a sum
+
+`SeriesSum(label=..., series=[...])` is an entry of `series` that draws the sum of several series on one panel: output names, or bin or accumulator ids, each of which stands for all its outputs. The panel takes its place among the other entries of `series`; its title and the label of its `Axes` are `label`, and its unit is the unit its outputs share, if they share one. `plot.series`, `plot.cumulative` and `plot_compared` take it.
+
+```python
+from commol.plotting import SeriesSum
+
+not_a = SeriesSum(label="B and C", series=["B", "C"])
+figure = results.plot.series(series=["A", not_a])
+print([ax.get_label() for ax in figure.axes if ax.get_visible()])  # ['A', 'B and C']
+```
+
+| Results                                  | Line                                          | Band                                                             |
+| ---------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------- |
+| `SimulationResults`                      | The sum of the outputs                        | None                                                             |
+| `SimulationReplicates`                   | The mean of the sums of the replicates        | The interval of `confidence_level` of the sums of the replicates |
+| `Predictive`                             | The weighted median of the sums of the draws  | The weighted interval of the sums of the draws                   |
+| Any, in `plot_compared(..., window=...)` | The gain of the sum over each complete window | The band of the gains of the sums                                |
+
+Each replicate or draw is summed first, and then reduced: the band of a sum is never the sum of the bands of its parts. A total that the model keeps, such as the sum of every bin of a model with no inflow or outflow, has a band of no width, while the bands of its bins add to a wider one.
+
+The panel draws the observations whose `label` is the label of the sum, as every panel draws the observations of its label, and reads the model through their operator as for any series. It does not add up the observations of its parts: they can differ in positions, windows, scales, factors and backgrounds, and a point with a part missing would fall below the model. To draw the data of a total, write them with the label of the sum, and with their `outputs` when they are observations of the same sum:
+
+```python
+total = [
+    ObservedDataPoint(at=at, outputs=["B", "C"], label="B and C", value=value)
+    for at, value in [(10, 300.0), (20, 520.0)]
+]
+figure = results.plot.series(series=[not_a], observed_data=total)
+```
+
+A sum refuses, with `ValueError` that names its label: an empty `series`, a series named twice, an output counted twice (through a bin id and one of its outputs), and a label that is an output, a bin or accumulator id or the label of another sum of the figure. A series the model does not have raises `KeyError`, as for a plain entry.
 
 ### A panel per observed series
 
@@ -3297,13 +3330,13 @@ figure = plot_compared({"k1 = 0.3": results, "k1 = 0.5": faster}, series=["B", "
 print([line.get_label() for line in figure.axes[0].lines])  # ['k1 = 0.3', 'k1 = 0.5']
 ```
 
-| What            | How it is drawn                                                                                                                                                                                              |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Each result     | One line per panel, labelled with its key, in the same color in every panel: `C0` of the matplotlib style for the first key, `C1` for the second, and so on.                                                 |
-| Replicates      | Their mean and the band of `confidence_level` of the replicates, in the color of their key.                                                                                                                  |
-| A predictive    | The weighted median of its draws and their band of `confidence_level`, in the color of their key. The legend of a band starts with the key: `fit: 95% of the draws`.                                         |
-| `observed_data` | Drawn once, as points on the panel of their label. Without `window`, they also set how each line is read, as in `plot.series`.                                                                               |
-| `window`        | Each line is the gain of the series over each complete window, at the end of the window, as `SimulationResults.windowed_totals` reads it. A band is the band of the gains of the replicates or of the draws. |
+| What            | How it is drawn                                                                                                                                                                                                                                                                                            |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Each result     | One line per panel, labelled with its key, in the same color in every panel: `C0` of the matplotlib style for the first key, `C1` for the second, and so on.                                                                                                                                               |
+| Replicates      | Their mean and the band of `confidence_level` of the replicates, in the color of their key.                                                                                                                                                                                                                |
+| A predictive    | The weighted median of its draws and their band of `confidence_level`, in the color of their key. The legend of a band starts with the key: `fit: 95% of the draws`.                                                                                                                                       |
+| `observed_data` | Drawn once, as points on the panel of their label. Without `window`, they also set how each line is read, as in `plot.series`.                                                                                                                                                                             |
+| `window`        | Each line is the gain of the series over each complete window, at the end of the window, as `SimulationResults.windowed_totals` reads it. A band is the band of the gains of the replicates or of the draws. The gain of a [sum](#a-panel-of-a-sum) is the gain of the sum of each run, replicate or draw. |
 
 The first result names the series and gives the title and the unit of each panel. Every result has the outputs of the first; otherwise `plot_compared` raises `ValueError` that names the key of the result and the outputs that differ. `axes=` draws on the panels of an earlier figure, and `series`, `config`, `show_legend`, `x_label`, `tick_every`, `position_label`, `output_file` and other keyword arguments (for `Axes.plot`, on every line) work as in `plot.series`.
 
@@ -8745,7 +8778,7 @@ The package root `commol` holds the main flow: build a model, choose its structu
 | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`commol.engines`](https://munqu.github.io/commol/latest/api/engines/index.md)                 | `ODESolver`, `StochasticEventsSettings`, `StochasticStepsSettings`; the result `ModelEngine`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | [`commol.description`](https://munqu.github.io/commol/latest/api/description/index.md)         | the result of `Model.describe`, `ModelDescription`, and its parts `Section`, `Text`, `Table`, `Equations`, `EquationGroup`, `Equation`, `StateGraph`, `GraphNode`, `GraphEdge`, `Matrix`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| [`commol.plotting`](https://munqu.github.io/commol/latest/api/plotting/index.md)               | `plot_compared`, `plot_forest`, `PlotConfig`; the methods `PRCCResult.plot`, `MorrisResult.plot`, `SobolResult.plot`, `ChaosResult.plot`, `ProfileResult.plot`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| [`commol.plotting`](https://munqu.github.io/commol/latest/api/plotting/index.md)               | `plot_compared`, `plot_forest`, `PlotConfig`, `SeriesSum`; the methods `PRCCResult.plot`, `MorrisResult.plot`, `SobolResult.plot`, `ChaosResult.plot`, `ProfileResult.plot`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | [`commol.parallelism`](https://munqu.github.io/commol/latest/api/parallelism/index.md)         | `set_threads`, `threads`, `get_threads`, `get_levels`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | [`commol.distributions`](https://munqu.github.io/commol/latest/api/distributions/index.md)     | `Priors`, `Uniform`, `LogUniform`, `Beta`, `Normal`, `LogNormal`, `Gamma`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | [`commol.quantities`](https://munqu.github.io/commol/latest/api/quantities/index.md)           | `Level`, `Increments`, `ValueAt`, `Gain`, `Peak`, `PeakPosition`, `Trajectory`, `Ratio`, `quantity_schedule`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -25375,12 +25408,12 @@ def get_levels() -> Levels:
 
 [Back to API Reference](https://munqu.github.io/commol/latest/api/index.md)
 
-The module `commol.plotting`: `plot_compared`, `plot_forest` and the style of a figure, `PlotConfig`. The figures are read from the results they draw, and return a matplotlib `Figure`. `results.plot`, `replicates.plot` and `predictive.plot` give the figures of a run, of replicates and of a predictive: `plot.series()`, `plot.cumulative()` and `plot.observations()`; each accessor is on the page of the object that gives it: [Simulation](https://munqu.github.io/commol/latest/api/simulation/index.md) and [Uncertainty](https://munqu.github.io/commol/latest/api/uncertainty/index.md). The results of PRCC, Morris, Sobol and polynomial chaos, and the result of a profile likelihood, draw their figure with `plot()`. `plot_compared` draws several runs, replicates or predictives on the same panels, and `plot_forest` the central values and intervals of several results, one panel per quantity. The figures need the optional extra `commol[plot]`. Guide: [Plotting](https://munqu.github.io/commol/latest/guide/simulations/#plotting).
+The module `commol.plotting`: `plot_compared`, `plot_forest`, the style of a figure, `PlotConfig`, and `SeriesSum`, a panel that draws the sum of several series. The figures are read from the results they draw, and return a matplotlib `Figure`. `results.plot`, `replicates.plot` and `predictive.plot` give the figures of a run, of replicates and of a predictive: `plot.series()`, `plot.cumulative()` and `plot.observations()`; each accessor is on the page of the object that gives it: [Simulation](https://munqu.github.io/commol/latest/api/simulation/index.md) and [Uncertainty](https://munqu.github.io/commol/latest/api/uncertainty/index.md). The results of PRCC, Morris, Sobol and polynomial chaos, and the result of a profile likelihood, draw their figure with `plot()`. `plot_compared` draws several runs, replicates or predictives on the same panels, and `plot_forest` the central values and intervals of several results, one panel per quantity. The figures need the optional extra `commol[plot]`. Guide: [Plotting](https://munqu.github.io/commol/latest/guide/simulations/#plotting).
 
 ## plot_compared
 
 ```python
-plot_compared(results: Mapping[str, Plotted], series: list[str] | None = None, window: float | None = None, observed_data: list[ObservedDataPoint] | None = None, panels: Literal['series', 'observations'] = 'series', axes: Figure | None = None, output_file: str | None = None, config: PlotConfig | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', confidence_level: float = 0.95, **kwargs: str | int | float | bool | None) -> Figure
+plot_compared(results: Mapping[str, Plotted], series: list[str | SeriesSum] | None = None, window: float | None = None, observed_data: list[ObservedDataPoint] | None = None, panels: Literal['series', 'observations'] = 'series', axes: Figure | None = None, output_file: str | None = None, config: PlotConfig | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', confidence_level: float = 0.95, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw several results of the same model on the same panels, one panel per series or one per observed series.
@@ -25392,7 +25425,7 @@ Parameters:
 | Name               | Type                                | Description                                                                                                                                                                                                                                | Default                                                                                                                                                                                                                                                                                                                     |
 | ------------------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `results`          | \`Mapping\[str, SimulationResults   | SimulationReplicates                                                                                                                                                                                                                       | Predictive\]\`                                                                                                                                                                                                                                                                                                              |
-| `series`           | \`list[str]                         | None\`                                                                                                                                                                                                                                     | What to draw, one panel each, as in ResultsPlot.series. If None, every output. Only with panels="series".                                                                                                                                                                                                                   |
+| `series`           | \`list\[str                         | SeriesSum\]                                                                                                                                                                                                                                | None\`                                                                                                                                                                                                                                                                                                                      |
 | `window`           | \`float                             | None\`                                                                                                                                                                                                                                     | The length of a window on the axis. Each line is then the gain of the series over each complete window, as Simulation.windowed_totals reads it, at the end of the window; a band is the band of these gains. If None, each line is the line of the plot.series of its result with observed_data. Only with panels="series". |
 | `observed_data`    | \`list[ObservedDataPoint]           | None\`                                                                                                                                                                                                                                     | Observations, each drawn once as a point on the panel of its label. Without window, they also set how each line is read, as in ResultsPlot.series.                                                                                                                                                                          |
 | `panels`           | `Literal['series', 'observations']` | "series": one panel per entry of series. "observations": one panel per label of observed_data, with each result read only at the observations, through the observation operator of each one, as ResultsPlot.observations reads one result. | `'series'`                                                                                                                                                                                                                                                                                                                  |
@@ -25414,11 +25447,11 @@ Returns:
 
 Raises:
 
-| Type          | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValueError`  | If there are no results; a result does not have the outputs of the first (the message names its key and the outputs that differ); window is not positive; the confidence level is out of range; axes has no panel of a series; panels is neither "series" nor "observations"; or, with panels="observations", series or window is given, there are no observations, or a result has no value at the position of an observation or at the start of its window. |
-| `KeyError`    | If an entry of series is neither an output nor a bin or accumulator id of the model.                                                                                                                                                                                                                                                                                                                                                                          |
-| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Type          | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValueError`  | If there are no results; a result does not have the outputs of the first (the message names its key and the outputs that differ); a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; window is not positive; the confidence level is out of range; axes has no panel of a series; panels is neither "series" nor "observations"; or, with panels="observations", series or window is given, there are no observations, or a result has no value at the position of an observation or at the start of its window. |
+| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 Examples:
 
@@ -25436,7 +25469,7 @@ Source code in `commol/plotting/compared.py`
 ```python
 def plot_compared(
     results: "Mapping[str, Plotted]",
-    series: list[str] | None = None,
+    series: "list[str | SeriesSum] | None" = None,
     window: float | None = None,
     observed_data: "list[ObservedDataPoint] | None" = None,
     panels: Literal["series", "observations"] = "series",
@@ -25465,9 +25498,12 @@ def plot_compared(
     results : Mapping[str, SimulationResults | SimulationReplicates | Predictive]
         The results, by the label of their lines. Each has the outputs of
         the first; the model of the first names the series.
-    series : list[str] | None
-        What to draw, one panel each, as in ``ResultsPlot.series``. If None,
-        every output. Only with ``panels="series"``.
+    series : list[str | SeriesSum] | None
+        What to draw, one panel each, as in ``ResultsPlot.series``: an
+        output, a bin or accumulator id, or a `SeriesSum`, whose line in each
+        result is the sum of its series and whose band is the band of the
+        sums of each replicate or draw. If None, every output. Only with
+        ``panels="series"``.
     window : float | None
         The length of a window on the axis. Each line is then the gain of
         the series over each complete window, as `Simulation.windowed_totals`
@@ -25517,6 +25553,8 @@ def plot_compared(
     ValueError
         If there are no results; a result does not have the outputs of the
         first (the message names its key and the outputs that differ);
+        a `SeriesSum` of ``series`` has the label of an output, of a bin
+        or accumulator id or of another sum, or sums an output twice;
         `window` is not positive; the confidence level is out of range;
         ``axes`` has no panel of a series; `panels` is neither ``"series"``
         nor ``"observations"``; or, with ``panels="observations"``, `series`
@@ -25524,8 +25562,8 @@ def plot_compared(
         value at the position of an observation or at the start of its
         window.
     KeyError
-        If an entry of ``series`` is neither an output nor a bin or
-        accumulator id of the model.
+        If an entry of ``series``, or a series of a `SeriesSum`, is neither
+        an output nor a bin or accumulator id of the model.
     ImportError
         If matplotlib is not installed (``pip install 'commol[plot]'``).
 
@@ -26317,6 +26355,73 @@ def notebook(cls) -> Self:
         dpi=100,
         style=["seaborn-v0_8-whitegrid", "seaborn-v0_8-notebook"],
     )
+```
+
+## SeriesSum
+
+Bases: `BaseModel`
+
+One panel that draws the sum of several series under one label: an entry of the argument `series` of the figures of series.
+
+Each replicate or draw is summed first, and the band of a summed panel is the band of these sums, with the weights of the draws: not the sum of the bands of its parts.
+
+Attributes:
+
+| Name     | Type        | Description                                                                                                                                                     |
+| -------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`  | `str`       | The title of the panel and the label of its Axes. The panel draws the observations of this label. It is not an output, a bin or an accumulator id of the model. |
+| `series` | `list[str]` | The series summed: output names, or bin or accumulator ids, each of which stands for the sum of its outputs. No output is summed twice.                         |
+
+Examples:
+
+```pycon
+>>> total = SeriesSum(label="A and B", series=["A", "B"])
+>>> figure = results.plot.series(series=[total, "C"])
+```
+
+Source code in `commol/plotting/sums.py`
+
+```python
+class SeriesSum(BaseModel):
+    """
+    One panel that draws the sum of several series under one label: an entry
+    of the argument ``series`` of the figures of series.
+
+    Each replicate or draw is summed first, and the band of a summed panel is
+    the band of these sums, with the weights of the draws: not the sum of the
+    bands of its parts.
+
+    Attributes
+    ----------
+    label : str
+        The title of the panel and the label of its `Axes`. The panel draws
+        the observations of this label. It is not an output, a bin or an
+        accumulator id of the model.
+    series : list[str]
+        The series summed: output names, or bin or accumulator ids, each of
+        which stands for the sum of its outputs. No output is summed twice.
+
+    Examples
+    --------
+    >>> total = SeriesSum(label="A and B", series=["A", "B"])
+    >>> figure = results.plot.series(series=[total, "C"])
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    label: str = Field(min_length=1, description="The label of the panel.")
+    series: list[str] = Field(
+        min_length=1, description="The output names, bin or accumulator ids summed."
+    )
+
+    @field_validator("series")
+    @classmethod
+    def _distinct(cls, series: list[str]) -> list[str]:
+        """Refuse a series named twice."""
+        repeated = sorted({name for name in series if series.count(name) > 1})
+        if repeated:
+            raise ValueError(f"A sum names {repeated} more than once.")
+        return series
 ```
 
 # Profiles API
@@ -33829,7 +33934,7 @@ class ResultsPlot:
         observed_data: "list[ObservedDataPoint] | None" = None,
         calibration_result: "CalibrationResult | None" = None,
         config: "PlotConfig | None" = None,
-        series: list[str] | None = None,
+        series: "list[str | SeriesSum] | None" = None,
         show_legend: bool = True,
         position_label: Callable[[float], str] | None = None,
         tick_every: float | None = None,
@@ -33859,10 +33964,12 @@ class ResultsPlot:
             their own units.
         config : PlotConfig | None
             Layout and style. If None, the defaults.
-        series : list[str] | None
-            What to draw, one panel each: an output name (such as ``A_g1``),
-            or a bin or accumulator id, which draws the sum of its outputs.
-            An exact output name wins over an id. If None, every output.
+        series : list[str | SeriesSum] | None
+            What to draw, one panel each: an output name (such as ``A_g1``);
+            a bin or accumulator id, which draws the sum of its outputs; or
+            a `SeriesSum`, which draws the sum of several series under its
+            label, with the observations of that label. An exact output
+            name wins over an id. If None, every output.
         show_legend : bool
             Whether each panel shows its legend.
         position_label : Callable[[float], str] | None
@@ -33899,12 +34006,14 @@ class ResultsPlot:
         ------
         ValueError
             If an entry of ``series`` is a bin or accumulator id of results
-            with no model; the results have no value at the position of an
+            with no model; a `SeriesSum` of ``series`` has the label of an
+            output, of a bin or accumulator id or of another sum, or sums an
+            output twice; the results have no value at the position of an
             observation read on its own or at the start of its window; or
             ``axes`` has no panel of a series.
         KeyError
-            If an entry of ``series`` is neither an output nor a bin or
-            accumulator id of the model.
+            If an entry of ``series``, or a series of a `SeriesSum`, is
+            neither an output nor a bin or accumulator id of the model.
         ImportError
             If matplotlib is not installed (``pip install 'commol[plot]'``).
         """
@@ -33930,7 +34039,7 @@ class ResultsPlot:
         observed_data: "list[ObservedDataPoint] | None" = None,
         calibration_result: "CalibrationResult | None" = None,
         config: "PlotConfig | None" = None,
-        series: list[str] | None = None,
+        series: "list[str | SeriesSum] | None" = None,
         axes: "Figure | None" = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
@@ -33950,7 +34059,7 @@ class ResultsPlot:
             it does not have counts as 1, with one warning for each factor.
         config : PlotConfig | None
             Layout, size and style. If None, the defaults.
-        series : list[str] | None
+        series : list[str | SeriesSum] | None
             What to draw, one panel each, as in `series`. If None, every
             output.
         axes : Figure | None
@@ -33966,10 +34075,12 @@ class ResultsPlot:
         Raises
         ------
         ValueError
-            If ``axes`` has no panel of a series.
+            If a `SeriesSum` of ``series`` has the label of an output, of a
+            bin or accumulator id or of another sum, or sums an output twice;
+            or ``axes`` has no panel of a series.
         KeyError
-            If an entry of ``series`` is neither an output nor a bin or
-            accumulator id of the model.
+            If an entry of ``series``, or a series of a `SeriesSum`, is
+            neither an output nor a bin or accumulator id of the model.
         ImportError
             If matplotlib is not installed (``pip install 'commol[plot]'``).
         """
@@ -34080,7 +34191,7 @@ class ResultsPlot:
         self,
         confidence_level: float,  # noqa: ARG002
         observed_data: "list[ObservedDataPoint]",
-        series: list[str],
+        series: "Sequence[str | SeriesSum]",
     ) -> list[Panel]:
         """The panels of `series`, as `series` draws them."""
         return run_panels(self._results, observed_data, series=series)
@@ -34138,7 +34249,7 @@ def __init__(self, results: "SimulationResults") -> None:
 #### series
 
 ```python
-series(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, series: list[str] | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', prediction_intervals: PredictionIntervalsData | None = None, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
+series(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', prediction_intervals: PredictionIntervalsData | None = None, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw each series along the axis, one panel per series.
@@ -34151,7 +34262,7 @@ Parameters:
 | `observed_data`        | \`list[ObservedDataPoint]  | None\`                               | Observations, each drawn as a point on the panel of its label. When the observations of a series share one sum of outputs, one factor, one scale and one background and have no window, the line covers every position of the results. Otherwise the model of each observation is read through its own operator (outputs, window, scale, factor, background) at its own position, as the loss reads it, and the line joins these values. |
 | `calibration_result`   | \`CalibrationResult        | None\`                               | Its best_parameters give the values of the factors of the observations, which multiply the line; observed values stay in their own units.                                                                                                                                                                                                                                                                                                |
 | `config`               | \`PlotConfig               | None\`                               | Layout and style. If None, the defaults.                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `series`               | \`list[str]                | None\`                               | What to draw, one panel each: an output name (such as A_g1), or a bin or accumulator id, which draws the sum of its outputs. An exact output name wins over an id. If None, every output.                                                                                                                                                                                                                                                |
+| `series`               | \`list\[str                | SeriesSum\]                          | None\`                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `show_legend`          | `bool`                     | Whether each panel shows its legend. | `True`                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `position_label`       | \`Callable\[[float], str\] | None\`                               | Turns a position on the axis into a tick label. If None, a model with an origin (ModelBuilder(origin=...)) labels each tick with its date: 2020-01-02, with the time when it is not midnight. Otherwise the ticks show the position.                                                                                                                                                                                                     |
 | `tick_every`           | \`float                    | None\`                               | Labels the plotted positions tick_every apart, counted from the first plotted position. If None, every plotted position, or the ticks matplotlib places on a dated axis.                                                                                                                                                                                                                                                                 |
@@ -34168,11 +34279,11 @@ Returns:
 
 Raises:
 
-| Type          | Description                                                                                                                                                                                                             |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValueError`  | If an entry of series is a bin or accumulator id of results with no model; the results have no value at the position of an observation read on its own or at the start of its window; or axes has no panel of a series. |
-| `KeyError`    | If an entry of series is neither an output nor a bin or accumulator id of the model.                                                                                                                                    |
-| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                            |
+| Type          | Description                                                                                                                                                                                                                                                                                                                                      |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ValueError`  | If an entry of series is a bin or accumulator id of results with no model; a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; the results have no value at the position of an observation read on its own or at the start of its window; or axes has no panel of a series. |
+| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                                                                                                                                                                                                                |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                                                                                                                     |
 
 Source code in `commol/_simulation/plots.py`
 
@@ -34183,7 +34294,7 @@ def series(
     observed_data: "list[ObservedDataPoint] | None" = None,
     calibration_result: "CalibrationResult | None" = None,
     config: "PlotConfig | None" = None,
-    series: list[str] | None = None,
+    series: "list[str | SeriesSum] | None" = None,
     show_legend: bool = True,
     position_label: Callable[[float], str] | None = None,
     tick_every: float | None = None,
@@ -34213,10 +34324,12 @@ def series(
         their own units.
     config : PlotConfig | None
         Layout and style. If None, the defaults.
-    series : list[str] | None
-        What to draw, one panel each: an output name (such as ``A_g1``),
-        or a bin or accumulator id, which draws the sum of its outputs.
-        An exact output name wins over an id. If None, every output.
+    series : list[str | SeriesSum] | None
+        What to draw, one panel each: an output name (such as ``A_g1``);
+        a bin or accumulator id, which draws the sum of its outputs; or
+        a `SeriesSum`, which draws the sum of several series under its
+        label, with the observations of that label. An exact output
+        name wins over an id. If None, every output.
     show_legend : bool
         Whether each panel shows its legend.
     position_label : Callable[[float], str] | None
@@ -34253,12 +34366,14 @@ def series(
     ------
     ValueError
         If an entry of ``series`` is a bin or accumulator id of results
-        with no model; the results have no value at the position of an
+        with no model; a `SeriesSum` of ``series`` has the label of an
+        output, of a bin or accumulator id or of another sum, or sums an
+        output twice; the results have no value at the position of an
         observation read on its own or at the start of its window; or
         ``axes`` has no panel of a series.
     KeyError
-        If an entry of ``series`` is neither an output nor a bin or
-        accumulator id of the model.
+        If an entry of ``series``, or a series of a `SeriesSum`, is
+        neither an output nor a bin or accumulator id of the model.
     ImportError
         If matplotlib is not installed (``pip install 'commol[plot]'``).
     """
@@ -34282,7 +34397,7 @@ def series(
 #### cumulative
 
 ```python
-cumulative(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, series: list[str] | None = None, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
+cumulative(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw the running total of each series, one panel per series.
@@ -34295,7 +34410,7 @@ Parameters:
 | `observed_data`      | \`list[ObservedDataPoint] | None\`      | Observations, drawn as their running total on the panel of their label. Each observation, less its background, is divided by its scale and by the value of its factor in calibration_result. |
 | `calibration_result` | \`CalibrationResult       | None\`      | Its best_parameters give the values of the factors. A factor it does not have counts as 1, with one warning for each factor.                                                                 |
 | `config`             | \`PlotConfig              | None\`      | Layout, size and style. If None, the defaults.                                                                                                                                               |
-| `series`             | \`list[str]               | None\`      | What to draw, one panel each, as in series. If None, every output.                                                                                                                           |
+| `series`             | \`list\[str               | SeriesSum\] | None\`                                                                                                                                                                                       |
 | `axes`               | \`Figure                  | None\`      | A figure of commol to draw on, as in series.                                                                                                                                                 |
 | `**kwargs`           | \`str                     | int         | float                                                                                                                                                                                        |
 
@@ -34307,11 +34422,11 @@ Returns:
 
 Raises:
 
-| Type          | Description                                                                          |
-| ------------- | ------------------------------------------------------------------------------------ |
-| `ValueError`  | If axes has no panel of a series.                                                    |
-| `KeyError`    | If an entry of series is neither an output nor a bin or accumulator id of the model. |
-| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                         |
+| Type          | Description                                                                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValueError`  | If a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; or axes has no panel of a series. |
+| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                             |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                  |
 
 Source code in `commol/_simulation/plots.py`
 
@@ -34322,7 +34437,7 @@ def cumulative(
     observed_data: "list[ObservedDataPoint] | None" = None,
     calibration_result: "CalibrationResult | None" = None,
     config: "PlotConfig | None" = None,
-    series: list[str] | None = None,
+    series: "list[str | SeriesSum] | None" = None,
     axes: "Figure | None" = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
@@ -34342,7 +34457,7 @@ def cumulative(
         it does not have counts as 1, with one warning for each factor.
     config : PlotConfig | None
         Layout, size and style. If None, the defaults.
-    series : list[str] | None
+    series : list[str | SeriesSum] | None
         What to draw, one panel each, as in `series`. If None, every
         output.
     axes : Figure | None
@@ -34358,10 +34473,12 @@ def cumulative(
     Raises
     ------
     ValueError
-        If ``axes`` has no panel of a series.
+        If a `SeriesSum` of ``series`` has the label of an output, of a
+        bin or accumulator id or of another sum, or sums an output twice;
+        or ``axes`` has no panel of a series.
     KeyError
-        If an entry of ``series`` is neither an output nor a bin or
-        accumulator id of the model.
+        If an entry of ``series``, or a series of a `SeriesSum`, is
+        neither an output nor a bin or accumulator id of the model.
     ImportError
         If matplotlib is not installed (``pip install 'commol[plot]'``).
     """
@@ -35643,7 +35760,7 @@ class ReplicatesPlot:
         observed_data: "list[ObservedDataPoint] | None" = None,
         calibration_result: "CalibrationResult | None" = None,
         config: "PlotConfig | None" = None,
-        series: list[str] | None = None,
+        series: "list[str | SeriesSum] | None" = None,
         show_legend: bool = True,
         position_label: Callable[[float], str] | None = None,
         tick_every: float | None = None,
@@ -35671,7 +35788,7 @@ class ReplicatesPlot:
             The values of the factors, as in `ResultsPlot.series`.
         config : PlotConfig | None
             Layout and style. If None, the defaults.
-        series : list[str] | None
+        series : list[str | SeriesSum] | None
             What to draw, as in `ResultsPlot.series`.
         show_legend : bool
             Whether each panel shows its legend.
@@ -35730,7 +35847,7 @@ class ReplicatesPlot:
         observed_data: "list[ObservedDataPoint] | None" = None,
         calibration_result: "CalibrationResult | None" = None,
         config: "PlotConfig | None" = None,
-        series: list[str] | None = None,
+        series: "list[str | SeriesSum] | None" = None,
         axes: "Figure | None" = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
@@ -35748,7 +35865,7 @@ class ReplicatesPlot:
             The values of the factors, as in `ResultsPlot.cumulative`.
         config : PlotConfig | None
             Layout, size and style. If None, the defaults.
-        series : list[str] | None
+        series : list[str | SeriesSum] | None
             What to draw, as in `ResultsPlot.series`.
         axes : Figure | None
             A figure of commol to draw on, as in `ResultsPlot.series`.
@@ -35873,7 +35990,7 @@ class ReplicatesPlot:
         self,
         confidence_level: float,
         observed_data: "list[ObservedDataPoint]",
-        series: list[str],
+        series: "Sequence[str | SeriesSum]",
     ) -> list[Panel]:
         """The panels of `series`, as `series` draws them."""
         return replicate_panels(
@@ -35935,7 +36052,7 @@ def __init__(self, replicates: "SimulationReplicates") -> None:
 #### series
 
 ```python
-series(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, series: list[str] | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', prediction_intervals: PredictionIntervalsData | None = None, confidence_level: float = 0.95, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
+series(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', prediction_intervals: PredictionIntervalsData | None = None, confidence_level: float = 0.95, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw the mean of each series and the band of the replicates, one panel per series.
@@ -35950,7 +36067,7 @@ Parameters:
 | `observed_data`        | \`list[ObservedDataPoint]  | None\`                                           | Observations, as in ResultsPlot.series.                               |
 | `calibration_result`   | \`CalibrationResult        | None\`                                           | The values of the factors, as in ResultsPlot.series.                  |
 | `config`               | \`PlotConfig               | None\`                                           | Layout and style. If None, the defaults.                              |
-| `series`               | \`list[str]                | None\`                                           | What to draw, as in ResultsPlot.series.                               |
+| `series`               | \`list\[str                | SeriesSum\]                                      | None\`                                                                |
 | `show_legend`          | `bool`                     | Whether each panel shows its legend.             | `True`                                                                |
 | `position_label`       | \`Callable\[[float], str\] | None\`                                           | Turns a position into a tick label, as in ResultsPlot.series.         |
 | `tick_every`           | \`float                    | None\`                                           | The distance between labelled positions, as in ResultsPlot.series.    |
@@ -35983,7 +36100,7 @@ def series(
     observed_data: "list[ObservedDataPoint] | None" = None,
     calibration_result: "CalibrationResult | None" = None,
     config: "PlotConfig | None" = None,
-    series: list[str] | None = None,
+    series: "list[str | SeriesSum] | None" = None,
     show_legend: bool = True,
     position_label: Callable[[float], str] | None = None,
     tick_every: float | None = None,
@@ -36011,7 +36128,7 @@ def series(
         The values of the factors, as in `ResultsPlot.series`.
     config : PlotConfig | None
         Layout and style. If None, the defaults.
-    series : list[str] | None
+    series : list[str | SeriesSum] | None
         What to draw, as in `ResultsPlot.series`.
     show_legend : bool
         Whether each panel shows its legend.
@@ -36068,7 +36185,7 @@ def series(
 #### cumulative
 
 ```python
-cumulative(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, series: list[str] | None = None, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
+cumulative(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw the running total of the mean of the replicates, as `ResultsPlot.cumulative` draws one run.
@@ -36081,7 +36198,7 @@ Parameters:
 | `observed_data`      | \`list[ObservedDataPoint] | None\`      | Observations, as in ResultsPlot.cumulative.                       |
 | `calibration_result` | \`CalibrationResult       | None\`      | The values of the factors, as in ResultsPlot.cumulative.          |
 | `config`             | \`PlotConfig              | None\`      | Layout, size and style. If None, the defaults.                    |
-| `series`             | \`list[str]               | None\`      | What to draw, as in ResultsPlot.series.                           |
+| `series`             | \`list\[str               | SeriesSum\] | None\`                                                            |
 | `axes`               | \`Figure                  | None\`      | A figure of commol to draw on, as in ResultsPlot.series.          |
 | `**kwargs`           | \`str                     | int         | float                                                             |
 
@@ -36108,7 +36225,7 @@ def cumulative(
     observed_data: "list[ObservedDataPoint] | None" = None,
     calibration_result: "CalibrationResult | None" = None,
     config: "PlotConfig | None" = None,
-    series: list[str] | None = None,
+    series: "list[str | SeriesSum] | None" = None,
     axes: "Figure | None" = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
@@ -36126,7 +36243,7 @@ def cumulative(
         The values of the factors, as in `ResultsPlot.cumulative`.
     config : PlotConfig | None
         Layout, size and style. If None, the defaults.
-    series : list[str] | None
+    series : list[str | SeriesSum] | None
         What to draw, as in `ResultsPlot.series`.
     axes : Figure | None
         A figure of commol to draw on, as in `ResultsPlot.series`.
@@ -38968,7 +39085,7 @@ class PredictivePlot:
         output_file: str | None = None,
         observed_data: "list[ObservedDataPoint] | None" = None,
         config: "PlotConfig | None" = None,
-        series: list[str] | None = None,
+        series: "list[str | SeriesSum] | None" = None,
         show_legend: bool = True,
         position_label: Callable[[float], str] | None = None,
         tick_every: float | None = None,
@@ -38997,7 +39114,7 @@ class PredictivePlot:
             they set the operator each draw is read through.
         config : PlotConfig | None
             Layout and style. If None, the defaults.
-        series : list[str] | None
+        series : list[str | SeriesSum] | None
             What to draw, as in `ResultsPlot.series`.
         show_legend : bool
             Whether each panel shows its legend.
@@ -39026,12 +39143,14 @@ class PredictivePlot:
         Raises
         ------
         ValueError
-            If an observation names an unknown output or factor, the
-            confidence level is out of range, or ``axes`` has no panel of a
+            If an observation names an unknown output or factor; a
+            `SeriesSum` of ``series`` has the label of an output, of a bin or
+            accumulator id or of another sum, or sums an output twice; the
+            confidence level is out of range; or ``axes`` has no panel of a
             series.
         KeyError
-            If an entry of ``series`` is neither an output nor a bin or
-            accumulator id of the model.
+            If an entry of ``series``, or a series of a `SeriesSum`, is
+            neither an output nor a bin or accumulator id of the model.
         ImportError
             If matplotlib is not installed (``pip install 'commol[plot]'``).
         """
@@ -39056,7 +39175,7 @@ class PredictivePlot:
         output_file: str | None = None,
         observed_data: "list[ObservedDataPoint] | None" = None,
         config: "PlotConfig | None" = None,
-        series: list[str] | None = None,
+        series: "list[str | SeriesSum] | None" = None,
         confidence_level: float = 0.95,
         axes: "Figure | None" = None,
         **kwargs: str | int | float | bool | None,
@@ -39075,7 +39194,7 @@ class PredictivePlot:
             scale and by the weighted median of its factor in the sample.
         config : PlotConfig | None
             Layout, size and style. If None, the defaults.
-        series : list[str] | None
+        series : list[str | SeriesSum] | None
             What to draw, as in `ResultsPlot.series`.
         confidence_level : float
             The level of the band, strictly between 0 and 1.
@@ -39094,12 +39213,14 @@ class PredictivePlot:
         ValueError
             If an observation with a factor names a factor the problem does
             not have, a parameter that is not a factor, an unknown output, or
-            a position or a window start the engine does not accept; the
-            confidence level is out of range; or ``axes`` has no panel of a
+            a position or a window start the engine does not accept; a
+            `SeriesSum` of ``series`` has the label of an output, of a bin or
+            accumulator id or of another sum, or sums an output twice;
+            the confidence level is out of range; or ``axes`` has no panel of a
             series.
         KeyError
-            If an entry of ``series`` is neither an output nor a bin or
-            accumulator id of the model.
+            If an entry of ``series``, or a series of a `SeriesSum`, is
+            neither an output nor a bin or accumulator id of the model.
         ImportError
             If matplotlib is not installed (``pip install 'commol[plot]'``).
         """
@@ -39206,7 +39327,7 @@ class PredictivePlot:
         self,
         confidence_level: float,
         observed_data: "list[ObservedDataPoint]",
-        series: list[str],
+        series: "Sequence[str | SeriesSum]",
     ) -> list[Panel]:
         """The panels of `series`, as `series` draws them."""
         return predictive_panels(
@@ -39268,7 +39389,7 @@ def __init__(self, predictive: "Predictive") -> None:
 #### series
 
 ```python
-series(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, config: PlotConfig | None = None, series: list[str] | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', prediction_intervals: PredictionIntervalsData | None = None, confidence_level: float = 0.95, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
+series(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', prediction_intervals: PredictionIntervalsData | None = None, confidence_level: float = 0.95, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw the weighted median of the draws of each series and their band, one panel per series.
@@ -39282,7 +39403,7 @@ Parameters:
 | `output_file`          | \`str                      | None\`                                           | Path to save the figure to. If None, the figure is only returned.                                               |
 | `observed_data`        | \`list[ObservedDataPoint]  | None\`                                           | Observations, each drawn as a point on the panel of its label; they set the operator each draw is read through. |
 | `config`               | \`PlotConfig               | None\`                                           | Layout and style. If None, the defaults.                                                                        |
-| `series`               | \`list[str]                | None\`                                           | What to draw, as in ResultsPlot.series.                                                                         |
+| `series`               | \`list\[str                | SeriesSum\]                                      | None\`                                                                                                          |
 | `show_legend`          | `bool`                     | Whether each panel shows its legend.             | `True`                                                                                                          |
 | `position_label`       | \`Callable\[[float], str\] | None\`                                           | Turns a position into a tick label, as in ResultsPlot.series.                                                   |
 | `tick_every`           | \`float                    | None\`                                           | The distance between labelled positions, as in ResultsPlot.series.                                              |
@@ -39300,11 +39421,11 @@ Returns:
 
 Raises:
 
-| Type          | Description                                                                                                                  |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `ValueError`  | If an observation names an unknown output or factor, the confidence level is out of range, or axes has no panel of a series. |
-| `KeyError`    | If an entry of series is neither an output nor a bin or accumulator id of the model.                                         |
-| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                 |
+| Type          | Description                                                                                                                                                                                                                                           |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValueError`  | If an observation names an unknown output or factor; a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; the confidence level is out of range; or axes has no panel of a series. |
+| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                                                                                                                     |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                          |
 
 Source code in `commol/uncertainty/plots.py`
 
@@ -39314,7 +39435,7 @@ def series(
     output_file: str | None = None,
     observed_data: "list[ObservedDataPoint] | None" = None,
     config: "PlotConfig | None" = None,
-    series: list[str] | None = None,
+    series: "list[str | SeriesSum] | None" = None,
     show_legend: bool = True,
     position_label: Callable[[float], str] | None = None,
     tick_every: float | None = None,
@@ -39343,7 +39464,7 @@ def series(
         they set the operator each draw is read through.
     config : PlotConfig | None
         Layout and style. If None, the defaults.
-    series : list[str] | None
+    series : list[str | SeriesSum] | None
         What to draw, as in `ResultsPlot.series`.
     show_legend : bool
         Whether each panel shows its legend.
@@ -39372,12 +39493,14 @@ def series(
     Raises
     ------
     ValueError
-        If an observation names an unknown output or factor, the
-        confidence level is out of range, or ``axes`` has no panel of a
+        If an observation names an unknown output or factor; a
+        `SeriesSum` of ``series`` has the label of an output, of a bin or
+        accumulator id or of another sum, or sums an output twice; the
+        confidence level is out of range; or ``axes`` has no panel of a
         series.
     KeyError
-        If an entry of ``series`` is neither an output nor a bin or
-        accumulator id of the model.
+        If an entry of ``series``, or a series of a `SeriesSum`, is
+        neither an output nor a bin or accumulator id of the model.
     ImportError
         If matplotlib is not installed (``pip install 'commol[plot]'``).
     """
@@ -39401,7 +39524,7 @@ def series(
 #### cumulative
 
 ```python
-cumulative(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, config: PlotConfig | None = None, series: list[str] | None = None, confidence_level: float = 0.95, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
+cumulative(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, confidence_level: float = 0.95, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw the weighted median and the band of the running total of each series across the draws, one panel per series.
@@ -39413,7 +39536,7 @@ Parameters:
 | `output_file`      | \`str                     | None\`                                           | Path to save the figure to. If None, the figure is only returned.                                                                                                                              |
 | `observed_data`    | \`list[ObservedDataPoint] | None\`                                           | Observations, drawn as their running total on the panel of their label. Each observation, less its background, is divided by its scale and by the weighted median of its factor in the sample. |
 | `config`           | \`PlotConfig              | None\`                                           | Layout, size and style. If None, the defaults.                                                                                                                                                 |
-| `series`           | \`list[str]               | None\`                                           | What to draw, as in ResultsPlot.series.                                                                                                                                                        |
+| `series`           | \`list\[str               | SeriesSum\]                                      | None\`                                                                                                                                                                                         |
 | `confidence_level` | `float`                   | The level of the band, strictly between 0 and 1. | `0.95`                                                                                                                                                                                         |
 | `axes`             | \`Figure                  | None\`                                           | A figure of commol to draw on, as in ResultsPlot.series.                                                                                                                                       |
 | `**kwargs`         | \`str                     | int                                              | float                                                                                                                                                                                          |
@@ -39426,11 +39549,11 @@ Returns:
 
 Raises:
 
-| Type          | Description                                                                                                                                                                                                                                                        |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ValueError`  | If an observation with a factor names a factor the problem does not have, a parameter that is not a factor, an unknown output, or a position or a window start the engine does not accept; the confidence level is out of range; or axes has no panel of a series. |
-| `KeyError`    | If an entry of series is neither an output nor a bin or accumulator id of the model.                                                                                                                                                                               |
-| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                                       |
+| Type          | Description                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValueError`  | If an observation with a factor names a factor the problem does not have, a parameter that is not a factor, an unknown output, or a position or a window start the engine does not accept; a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; the confidence level is out of range; or axes has no panel of a series. |
+| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                                                                                                                                                                                                                                                           |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                                                                                                                                                                |
 
 Source code in `commol/uncertainty/plots.py`
 
@@ -39440,7 +39563,7 @@ def cumulative(
     output_file: str | None = None,
     observed_data: "list[ObservedDataPoint] | None" = None,
     config: "PlotConfig | None" = None,
-    series: list[str] | None = None,
+    series: "list[str | SeriesSum] | None" = None,
     confidence_level: float = 0.95,
     axes: "Figure | None" = None,
     **kwargs: str | int | float | bool | None,
@@ -39459,7 +39582,7 @@ def cumulative(
         scale and by the weighted median of its factor in the sample.
     config : PlotConfig | None
         Layout, size and style. If None, the defaults.
-    series : list[str] | None
+    series : list[str | SeriesSum] | None
         What to draw, as in `ResultsPlot.series`.
     confidence_level : float
         The level of the band, strictly between 0 and 1.
@@ -39478,12 +39601,14 @@ def cumulative(
     ValueError
         If an observation with a factor names a factor the problem does
         not have, a parameter that is not a factor, an unknown output, or
-        a position or a window start the engine does not accept; the
-        confidence level is out of range; or ``axes`` has no panel of a
+        a position or a window start the engine does not accept; a
+        `SeriesSum` of ``series`` has the label of an output, of a bin or
+        accumulator id or of another sum, or sums an output twice;
+        the confidence level is out of range; or ``axes`` has no panel of a
         series.
     KeyError
-        If an entry of ``series`` is neither an output nor a bin or
-        accumulator id of the model.
+        If an entry of ``series``, or a series of a `SeriesSum`, is
+        neither an output nor a bin or accumulator id of the model.
     ImportError
         If matplotlib is not installed (``pip install 'commol[plot]'``).
     """
@@ -41149,6 +41274,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- `commol.plotting.SeriesSum(label, series)`: an entry of `series` of `plot.series`, `plot.cumulative` and `plot_compared` that draws the sum of several output names, bin or accumulator ids on one panel, under its own label. Replicates and draws are summed first, so the band of the sum is the band of the sums of each replicate or draw, with the weights of the draws; with `window`, the line is the gain of the sum over each window. The panel draws the observations of its label. See [A panel of a sum](https://munqu.github.io/commol/latest/guide/simulations/#a-panel-of-a-sum).
 - `commol.plotting.plot_forest({quantity: {row: estimate}}, reference=..., highlight=...)`: a forest plot, one panel per quantity and one row per result or method, with the central value as a point and its interval as a line, an optional dashed rule (such as 0) and one row in color. An estimate is a `ParameterSummary` (`ParameterSample.summary`), a `ScenarioSummary` (`Scenarios.summary`, `Scenarios.compare`), the mapping of `member_statistics` or of a block of a report, or a tuple `(centre, lower, upper)`, drawn as given. See [Compare intervals in a forest plot](https://munqu.github.io/commol/latest/guide/simulations/#compare-intervals-in-a-forest-plot).
 - `ObservedDataPoint(background=...)`: a known number, 0 or more and 0 by default, added to the prediction of the observation after its scale and its factor, in the units of `value`: a calibrated factor does not multiply it, and a count model reads a mean above 0 where the model gives 0. An observation with `parts=K` has `background / K` in each part. The loss, the likelihood, the predictive, the scores, the figures, the `observed` block of a report (`backgrounds`) and a `PredictionSpec(background=...)` of a prediction profile read it; a cumulative figure takes it from each observed value. See [Known backgrounds](https://munqu.github.io/commol/latest/guide/calibration-observations/#known-backgrounds).
 - `commol.dependence`: whether the values of each series are independent, and how strongly they depend. `series_dependence(values, observations, max_lag, replicates, confidence_level, seed)` reads any values, one per observation; `residual_dependence(predictive, observations, noise, max_lag, randomizations, reference, confidence_level)` reads the quantile residuals (`DistributionNoise()`) or the additive residuals (`NoNoise()`) of a predictive. Each series, read on the grid of its smallest spacing with each lag over its pairs, has its autocorrelations, the robust portmanteau `Q̃` of Dalla, Giraitis and Phillips (2022) with its p-value, and the integrated autocorrelation time `τ` by Geyer's initial monotone sequence with its band; the series together have their correlations and the factor by which the dependence multiplies the information. The required `max_lag`, a whole number of at least 1, is the largest lag of the autocorrelations and of `Q̃`, in steps of the grid of each series. The required `reference` is `AtParameters(replicates)`, for held-out data, or `Refitted(replicates, starts=1)`, which refits data drawn at the fit and holds for the data of the fit. `Q̃` sums only the lags of 4 pairs or more: `few_pairs` gives the others with their pairs, and a series with no lag left has no `Q̃`, with its `portmanteau_reason`. The result is `SeriesDependence`. See [Dependence](https://munqu.github.io/commol/latest/guide/uncertainty/dependence/index.md).
