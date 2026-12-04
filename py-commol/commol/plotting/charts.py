@@ -1,12 +1,14 @@
 """The data of the charts of a result with one figure, computed without
 matplotlib.
 
-A chart is one panel: its marks (lines, points, bars), its grey rules and its
-labels. The `plot` method of a sensitivity or a profile result builds its
-charts (`commol.sensitivity.plots`, `commol.profiles.plots`), and
-`commol.plotting.figures.chart_figure` draws them.
+A chart is one panel: its marks (lines, points, bars, intervals), its grey
+rules and its labels. The `plot` method of a sensitivity or a profile result
+builds its charts (`commol.sensitivity.plots`, `commol.profiles.plots`), and so
+does `commol.plotting.forest`; `commol.plotting.figures.chart_figure` draws
+them.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 
@@ -81,6 +83,42 @@ class Bars:
 
 
 @dataclass(frozen=True)
+class Interval:
+    """
+    A central value and its interval at one position: a line between the
+    ends and a point at the centre.
+
+    Attributes
+    ----------
+    position : float
+        Its place on the axis across the interval.
+    centre : float
+        The central value, drawn as a point.
+    lower : float
+        The lower end of the interval.
+    upper : float
+        The upper end of the interval.
+    label : str | None
+        The label of the legend, or None for none.
+    horizontal : bool
+        Whether the interval runs along the x axis at `position` on the y
+        axis (a row of a forest plot); otherwise it runs along the y axis at
+        `position` on the x axis.
+    muted : bool
+        Whether it is drawn in grey; otherwise in the first color of the
+        style (``C0``).
+    """
+
+    position: float
+    centre: float
+    lower: float
+    upper: float
+    label: str | None = None
+    horizontal: bool = False
+    muted: bool = False
+
+
+@dataclass(frozen=True)
 class Rule:
     """
     A grey line across the panel.
@@ -114,7 +152,7 @@ class Chart:
         The title of the panel, and the label of its `Axes`.
     y_label : str
         The label of the y axis.
-    marks : list[Line | Point | Bars]
+    marks : Sequence[Line | Point | Bars | Interval]
         What the panel draws, in order.
     rules : list[Rule]
         The rules, drawn after the marks.
@@ -122,6 +160,9 @@ class Chart:
         The label of the x axis, or None for none.
     ticks : list[str] | None
         The labels of the x ticks at 0, 1, 2, …, or None for the ticks of
+        matplotlib.
+    y_ticks : list[str] | None
+        The labels of the y ticks at 0, 1, 2, …, or None for the ticks of
         matplotlib.
     y_limits : tuple[float, float] | None
         The limits of the y axis, or None for those of matplotlib.
@@ -131,9 +172,10 @@ class Chart:
 
     name: str
     y_label: str
-    marks: list["Line | Point | Bars"]
+    marks: Sequence["Line | Point | Bars | Interval"]
     rules: list[Rule] = field(default_factory=list)
     x_label: str | None = None
     ticks: list[str] | None = None
+    y_ticks: list[str] | None = None
     y_limits: tuple[float, float] | None = None
     legend: bool = False
