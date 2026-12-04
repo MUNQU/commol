@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Protocol
 from commol._model.outputs import outputs_for
 from commol._problem.problem import ObservedDataPoint
 from commol.commol_rs import _commol_rs as commol_rs
+from commol.plotting.sums import SeriesSum
 
 if TYPE_CHECKING:
     from commol._data.intervals import PredictionIntervalsData
@@ -212,22 +213,84 @@ class ComparedObservationPanel:
 
 
 class PanelOutputs:
-    """The outputs of results, and the bins and accumulators of their model."""
+    """
+    The outputs of results, the bins and accumulators of their model, and
+    the sums that the series of a figure name.
 
-    def __init__(self, outputs: Iterable[str], model: "Model | None") -> None:
+    A series is an output, a bin or accumulator id, or the label of a
+    `SeriesSum` of `series`; each stands for the outputs it sums
+    (`components`).
+
+    Raises
+    ------
+    ValueError
+        If a sum of `series` has the label of an output, of a bin or
+        accumulator id or of another sum, or sums one output twice.
+    KeyError
+        If a sum names a series the model does not have.
+    """
+
+    def __init__(
+        self,
+        outputs: Iterable[str],
+        model: "Model | None",
+        series: Sequence[str | SeriesSum] | None = None,
+    ) -> None:
         self.outputs = list(outputs)
         self.model = model
+        self.series = None if series is None else list(series)
+        self.sums: dict[str, list[str]] = {}
+        for entry in self.series or ():
+            if isinstance(entry, SeriesSum):
+                self.sums[entry.label] = self._sum_outputs(entry)
 
-    def select(self, series: Sequence[str] | None) -> list[str]:
-        """The series to draw, each checked to resolve to outputs."""
-        if series is None:
+    def select(self) -> list[str]:
+        """The ids of the series to draw, each checked to resolve to outputs:
+        every output when `series` is None."""
+        if self.series is None:
             return list(self.outputs)
-        for series_id in series:
+        selected = [
+            entry.label if isinstance(entry, SeriesSum) else entry
+            for entry in self.series
+        ]
+        for series_id in selected:
             self.components(series_id)
-        return list(series)
+        return selected
 
     def components(self, series_id: str) -> list[str]:
-        """The outputs whose sum is the series: itself, or those of an id."""
+        """The outputs whose sum is the series: those of a sum, itself, or
+        those of a bin or accumulator id."""
+        if series_id in self.sums:
+            return self.sums[series_id]
+        return self._source_outputs(series_id)
+
+    def _sum_outputs(self, total: SeriesSum) -> list[str]:
+        """The outputs of a sum, checked: its label names no other series,
+        and no output is summed twice."""
+        sources = (
+            self.model.structure.outputs_by_source(self.model) if self.model else {}
+        )
+        if (
+            total.label in self.outputs
+            or total.label in sources
+            or total.label in self.sums
+        ):
+            raise ValueError(
+                f"The sum '{total.label}' has the label of another series: an "
+                "output, a bin or accumulator id, or another sum. Give it a "
+                "label of its own."
+            )
+        outputs = [name for part in total.series for name in self._source_outputs(part)]
+        repeated = sorted({name for name in outputs if outputs.count(name) > 1})
+        if repeated:
+            raise ValueError(
+                f"The sum '{total.label}' counts the outputs {repeated} more than "
+                "once: a bin or accumulator id stands for all its outputs."
+            )
+        return outputs
+
+    def _source_outputs(self, series_id: str) -> list[str]:
+        """The outputs of an output name, or of a bin or accumulator id."""
         if series_id in self.outputs:
             return [series_id]
         if self.model is None:
@@ -239,7 +302,11 @@ class PanelOutputs:
         return outputs_for(self.model, series_id)
 
     def label(self, series_id: str) -> tuple[str, str]:
-        """The name and unit of a series, as the kind of the model names it."""
+        """The name and unit of a series, as the kind of the model names it;
+        a sum is named by its label, in the unit its outputs share, if any."""
+        if series_id in self.sums:
+            units = {self.label(name)[1] for name in self.sums[series_id]}
+            return series_id, units.pop() if len(units) == 1 else ""
         if self.model is None:
             return series_id, ""
         name, unit = self.model.structure.series_label(self.model, series_id)
@@ -286,7 +353,7 @@ class PanelSource(Protocol):
         self,
         confidence_level: float,
         observed_data: list[ObservedDataPoint],
-        series: list[str],
+        series: Sequence[str | SeriesSum],
     ) -> list[Panel]:
         """The panels of `series`, as the figure of the result draws them."""
         ...
@@ -361,7 +428,7 @@ def compared_panels(
     results: Mapping[str, "Plotted"],
     confidence_level: float,
     observed_data: Iterable[ObservedDataPoint] | None = None,
-    series: Sequence[str] | None = None,
+    series: Sequence[str | SeriesSum] | None = None,
     window: float | None = None,
 ) -> list[ComparedPanel]:
     """
@@ -382,7 +449,7 @@ def compared_panels(
         The level of the band of replicates and of draws.
     observed_data : Iterable[ObservedDataPoint] | None
         Observations, each on the panel of its label.
-    series : Sequence[str] | None
+    series : Sequence[str | SeriesSum] | None
         The series, or every output of the first result when None.
     window : float | None
         The length of a window, or None to read each position.
@@ -399,15 +466,25 @@ def compared_panels(
         first, or `window` is not positive.
     """
     sources = {label: result.plot for label, result in results.items()}
-    outputs = _compared_outputs(sources)
+    outputs = {
+        label: PanelOutputs(checked.outputs, checked.model, series)
+        for label, checked in _compared_outputs(sources).items()
+    }
     if window is not None:
         commol_rs.calibration.check_window(window)
     first = next(iter(results))
-    selected = outputs[first].select(series)
+    selected = outputs[first].select()
+    entries = selected if series is None else list(series)
     observed = list(observed_data or ())
     by_label = {
         label: _result_panels(
-            source, outputs[label], confidence_level, observed, selected, window
+            source,
+            outputs[label],
+            confidence_level,
+            observed,
+            entries,
+            selected,
+            window,
         )
         for label, source in sources.items()
     }
@@ -519,12 +596,16 @@ def _result_panels(
     outputs: PanelOutputs,
     confidence_level: float,
     observed_data: list[ObservedDataPoint],
-    series: list[str],
+    entries: Sequence[str | SeriesSum],
+    selected: list[str],
     window: float | None,
 ) -> list[Panel]:
-    """The panels of one result of a comparison, with or without windows."""
+    """
+    The panels of one result of a comparison, with or without windows: the
+    `entries` of the series, whose ids are `selected`.
+    """
     if window is None:
-        return source._series_panels(confidence_level, observed_data, series)
+        return source._series_panels(confidence_level, observed_data, entries)
     by_series = group_observed(observed_data)
     return [
         outputs.panel(
@@ -532,7 +613,7 @@ def _result_panels(
             *source._window_trace(outputs, series_id, confidence_level, window),
             observed=observed_trace(by_series.get(series_id, [])),
         )
-        for series_id in series
+        for series_id in selected
     ]
 
 

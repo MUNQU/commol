@@ -29,6 +29,7 @@ from commol.plotting.panels import (
     reads_each_observation,
     warn_missing_factors,
 )
+from commol.plotting.sums import SeriesSum
 
 if TYPE_CHECKING:
     from commol._simulation.results import SimulationReplicates, SimulationResults
@@ -38,7 +39,7 @@ def run_panels(
     results: "SimulationResults",
     observed_data: Iterable[ObservedDataPoint] | None = None,
     calibration_result: CalibrationResult | None = None,
-    series: Sequence[str] | None = None,
+    series: Sequence[str | SeriesSum] | None = None,
 ) -> list[Panel]:
     """
     The panels of one run: the model of each series and its observations.
@@ -59,8 +60,8 @@ def run_panels(
     list[Panel]
         One panel per series, in order.
     """
-    outputs = PanelOutputs(results, results.model)
-    selected = outputs.select(series)
+    outputs = PanelOutputs(results, results.model, series)
+    selected = outputs.select()
     by_series = group_observed(observed_data)
     factors = _factors(calibration_result, by_series, selected)
     panels = []
@@ -82,7 +83,7 @@ def replicate_panels(
     confidence_level: float,
     observed_data: Iterable[ObservedDataPoint] | None = None,
     calibration_result: CalibrationResult | None = None,
-    series: Sequence[str] | None = None,
+    series: Sequence[str | SeriesSum] | None = None,
 ) -> list[Panel]:
     """
     The panels of replicates: the mean of each series and the band of
@@ -90,8 +91,8 @@ def replicate_panels(
     (`member_statistics`).
     """
     mean = replicates.mean()
-    outputs = PanelOutputs(mean, replicates.model)
-    selected = outputs.select(series)
+    outputs = PanelOutputs(mean, replicates.model, series)
+    selected = outputs.select()
     by_series = group_observed(observed_data)
     factors = _factors(calibration_result, by_series, selected)
     panels = []
@@ -125,15 +126,15 @@ def cumulative_panels(
     results: "SimulationResults",
     observed_data: Iterable[ObservedDataPoint] | None = None,
     calibration_result: CalibrationResult | None = None,
-    series: Sequence[str] | None = None,
+    series: Sequence[str | SeriesSum] | None = None,
 ) -> list[Panel]:
     """
     The panels of the running total of each series of a run, and of its
     observations, each, less its background, divided by its scale and by the
     fitted value of its factor.
     """
-    outputs = PanelOutputs(results, results.model)
-    selected = outputs.select(series)
+    outputs = PanelOutputs(results, results.model, series)
+    selected = outputs.select()
     by_series = group_observed(observed_data)
     factors = _factors(calibration_result, by_series, selected)
     return [

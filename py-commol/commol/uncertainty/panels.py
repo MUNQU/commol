@@ -22,6 +22,7 @@ from commol.plotting.panels import (
     observed_trace,
     reads_each_observation,
 )
+from commol.plotting.sums import SeriesSum
 
 if TYPE_CHECKING:
     from commol.uncertainty.predictive import Predictive, SeriesBand
@@ -31,7 +32,7 @@ def predictive_panels(
     predictive: "Predictive",
     confidence_level: float,
     observed_data: Iterable[ObservedDataPoint] | None = None,
-    series: Sequence[str] | None = None,
+    series: Sequence[str | SeriesSum] | None = None,
 ) -> list[Panel]:
     """
     The panels of a predictive: the weighted median of the draws of each
@@ -41,11 +42,13 @@ def predictive_panels(
     as the loss reads it (`_predictive_band`).
     """
     outputs = PanelOutputs(
-        predictive.output_names, predictive.source.simulation.model_definition
+        predictive.output_names,
+        predictive.source.simulation.model_definition,
+        series,
     )
     by_series = group_observed(observed_data)
     panels = []
-    for series_id in outputs.select(series):
+    for series_id in outputs.select():
         observed = by_series.get(series_id, [])
         band = _predictive_band(
             predictive, outputs, series_id, observed, confidence_level
@@ -65,7 +68,7 @@ def predictive_cumulative_panels(
     predictive: "Predictive",
     confidence_level: float,
     observed_data: Iterable[ObservedDataPoint] | None = None,
-    series: Sequence[str] | None = None,
+    series: Sequence[str | SeriesSum] | None = None,
 ) -> list[Panel]:
     """
     The panels of the band of the running total of each series of a
@@ -79,12 +82,14 @@ def predictive_cumulative_panels(
         (`_check_factors`).
     """
     outputs = PanelOutputs(
-        predictive.output_names, predictive.source.simulation.model_definition
+        predictive.output_names,
+        predictive.source.simulation.model_definition,
+        series,
     )
     factors = {
         name: values[0] for name, values in predictive.sample.quantiles([0.5]).items()
     }
-    selected = outputs.select(series)
+    selected = outputs.select()
     by_series = group_observed(observed_data)
     _check_factors(
         predictive,

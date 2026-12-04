@@ -43,6 +43,7 @@ from commol.plotting.panels import (
     ObservationPanel,
     Panel,
 )
+from commol.plotting.sums import SeriesSum
 
 if TYPE_CHECKING:
     from commol._model.axis_units import AxisUnits
@@ -76,7 +77,7 @@ def _scoped_style[**P, R](draw: Callable[P, R]) -> Callable[P, R]:
 @_scoped_style
 def _compared_series(
     results: Mapping[str, Plotted],
-    series: list[str] | None = None,
+    series: "list[str | SeriesSum] | None" = None,
     window: float | None = None,
     observed_data: "list[ObservedDataPoint] | None" = None,
     panels: Literal["series", "observations"] = "series",

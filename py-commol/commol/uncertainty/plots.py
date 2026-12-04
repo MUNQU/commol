@@ -8,7 +8,7 @@ matplotlib is imported when a figure is drawn. The accessor is also what
 `plot_compared` reads of a predictive (`commol.plotting.panels.PanelSource`).
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
 from commol.plotting.panels import Band, ObservationPanel, Panel, PanelOutputs, Trace
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from commol._model.model import Model
     from commol._problem.problem import ObservedDataPoint
     from commol.plotting.config import PlotConfig
+    from commol.plotting.sums import SeriesSum
     from commol.uncertainty.predictive import Predictive
 
 
@@ -53,7 +54,7 @@ class PredictivePlot:
         output_file: str | None = None,
         observed_data: "list[ObservedDataPoint] | None" = None,
         config: "PlotConfig | None" = None,
-        series: list[str] | None = None,
+        series: "list[str | SeriesSum] | None" = None,
         show_legend: bool = True,
         position_label: Callable[[float], str] | None = None,
         tick_every: float | None = None,
@@ -82,7 +83,7 @@ class PredictivePlot:
             they set the operator each draw is read through.
         config : PlotConfig | None
             Layout and style. If None, the defaults.
-        series : list[str] | None
+        series : list[str | SeriesSum] | None
             What to draw, as in `ResultsPlot.series`.
         show_legend : bool
             Whether each panel shows its legend.
@@ -111,12 +112,14 @@ class PredictivePlot:
         Raises
         ------
         ValueError
-            If an observation names an unknown output or factor, the
-            confidence level is out of range, or ``axes`` has no panel of a
+            If an observation names an unknown output or factor; a
+            `SeriesSum` of ``series`` has the label of an output, of a bin or
+            accumulator id or of another sum, or sums an output twice; the
+            confidence level is out of range; or ``axes`` has no panel of a
             series.
         KeyError
-            If an entry of ``series`` is neither an output nor a bin or
-            accumulator id of the model.
+            If an entry of ``series``, or a series of a `SeriesSum`, is
+            neither an output nor a bin or accumulator id of the model.
         ImportError
             If matplotlib is not installed (``pip install 'commol[plot]'``).
         """
@@ -141,7 +144,7 @@ class PredictivePlot:
         output_file: str | None = None,
         observed_data: "list[ObservedDataPoint] | None" = None,
         config: "PlotConfig | None" = None,
-        series: list[str] | None = None,
+        series: "list[str | SeriesSum] | None" = None,
         confidence_level: float = 0.95,
         axes: "Figure | None" = None,
         **kwargs: str | int | float | bool | None,
@@ -160,7 +163,7 @@ class PredictivePlot:
             scale and by the weighted median of its factor in the sample.
         config : PlotConfig | None
             Layout, size and style. If None, the defaults.
-        series : list[str] | None
+        series : list[str | SeriesSum] | None
             What to draw, as in `ResultsPlot.series`.
         confidence_level : float
             The level of the band, strictly between 0 and 1.
@@ -179,12 +182,14 @@ class PredictivePlot:
         ValueError
             If an observation with a factor names a factor the problem does
             not have, a parameter that is not a factor, an unknown output, or
-            a position or a window start the engine does not accept; the
-            confidence level is out of range; or ``axes`` has no panel of a
+            a position or a window start the engine does not accept; a
+            `SeriesSum` of ``series`` has the label of an output, of a bin or
+            accumulator id or of another sum, or sums an output twice;
+            the confidence level is out of range; or ``axes`` has no panel of a
             series.
         KeyError
-            If an entry of ``series`` is neither an output nor a bin or
-            accumulator id of the model.
+            If an entry of ``series``, or a series of a `SeriesSum`, is
+            neither an output nor a bin or accumulator id of the model.
         ImportError
             If matplotlib is not installed (``pip install 'commol[plot]'``).
         """
@@ -291,7 +296,7 @@ class PredictivePlot:
         self,
         confidence_level: float,
         observed_data: "list[ObservedDataPoint]",
-        series: list[str],
+        series: "Sequence[str | SeriesSum]",
     ) -> list[Panel]:
         """The panels of `series`, as `series` draws them."""
         return predictive_panels(
@@ -324,7 +329,7 @@ def predictive_series(
     output_file: str | None = None,
     observed_data: "list[ObservedDataPoint] | None" = None,
     config: "PlotConfig | None" = None,
-    series: list[str] | None = None,
+    series: "list[str | SeriesSum] | None" = None,
     show_legend: bool = True,
     position_label: Callable[[float], str] | None = None,
     tick_every: float | None = None,
@@ -357,7 +362,7 @@ def predictive_cumulative(
     output_file: str | None = None,
     observed_data: "list[ObservedDataPoint] | None" = None,
     config: "PlotConfig | None" = None,
-    series: list[str] | None = None,
+    series: "list[str | SeriesSum] | None" = None,
     confidence_level: float = 0.95,
     axes: "Figure | None" = None,
     **kwargs: str | int | float | bool | None,

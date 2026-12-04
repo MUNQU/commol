@@ -4,6 +4,7 @@ It imports matplotlib, so ``tests.support`` does not import it: a test module
 of ``tests/plotting/`` imports it by name.
 """
 
+import math
 from datetime import date
 
 import numpy as np
@@ -110,11 +111,18 @@ def _events_calibrator(factor: bool = False) -> Calibrator:
     return Calibrator(Simulation(model), problem)
 
 
-def predictive_of(values: list[float]) -> Predictive:
+def predictive_of(
+    values: list[float], weights: list[float] | None = None
+) -> Predictive:
     """The predictive of one draw of ``k1`` per value, at positions 0 to 40, of
-    a model from A to B that counts its events."""
-    sample = ParameterSample.equally_weighted(
-        ["k1"], [(0.0, 0.5)], [[value] for value in values], SampleMethod(name="t")
+    a model from A to B that counts its events; the draws have equal weights,
+    or `weights`."""
+    sample = ParameterSample(
+        names=["k1"],
+        bounds=[(0.0, 0.5)],
+        values=[[value] for value in values],
+        log_weights=[math.log(weight) for weight in weights or [1.0] * len(values)],
+        method=SampleMethod(name="t"),
     )
     return Predictive(_events_calibrator(), sample, list(range(41)))
 

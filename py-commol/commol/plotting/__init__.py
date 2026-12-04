@@ -3,8 +3,10 @@
 
 from commol.plotting.compared import plot_compared
 from commol.plotting.config import PlotConfig
+from commol.plotting.sums import SeriesSum
 
 __all__ = [
     "PlotConfig",
+    "SeriesSum",
     "plot_compared",
 ]

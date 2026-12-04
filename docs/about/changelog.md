@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `commol.plotting.SeriesSum(label, series)`: an entry of `series` of
+  `plot.series`, `plot.cumulative` and `plot_compared` that draws the sum of
+  several output names, bin or accumulator ids on one panel, under its own
+  label. Replicates and draws are summed first, so the band of the sum is the
+  band of the sums of each replicate or draw, with the weights of the draws;
+  with `window`, the line is the gain of the sum over each window. The panel
+  draws the observations of its label. See
+  [A panel of a sum](../guide/simulations.md#a-panel-of-a-sum).
 - `ObservedDataPoint(background=...)`: a known number, 0 or more and 0 by
   default, added to the prediction of the observation after its scale and its
   factor, in the units of `value`: a calibrated factor does not multiply it,
