@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `commol.plotting.SeriesSum(label, series)`: an entry of `series` of
+  `plot.series`, `plot.cumulative` and `plot_compared` that draws the sum of
+  several output names, bin or accumulator ids on one panel, under its own
+  label. Replicates and draws are summed first, so the band of the sum is the
+  band of the sums of each replicate or draw, with the weights of the draws;
+  with `window`, the line is the gain of the sum over each window. The panel
+  draws the observations of its label. See
+  [A panel of a sum](../guide/simulations.md#a-panel-of-a-sum).
 - `commol.plotting.plot_forest({quantity: {row: estimate}}, reference=...,
   highlight=...)`: a forest plot, one panel per quantity and one row per
   result or method, with the central value as a point and its interval as a

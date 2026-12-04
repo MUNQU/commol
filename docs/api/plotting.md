@@ -2,8 +2,8 @@
 
 [Back to API Reference](index.md)
 
-The module `commol.plotting`: `plot_compared`, `plot_forest` and the style
-of a figure, `PlotConfig`. The figures are read from the results they draw, and return a matplotlib
+The module `commol.plotting`: `plot_compared`, `plot_forest`, the style
+of a figure, `PlotConfig`, and `SeriesSum`, a panel that draws the sum of several series. The figures are read from the results they draw, and return a matplotlib
 `Figure`. `results.plot`, `replicates.plot` and `predictive.plot` give the
 figures of a run, of replicates and of a predictive: `plot.series()`,
 `plot.cumulative()` and `plot.observations()`; each accessor is on the page
@@ -30,3 +30,5 @@ intervals of several results, one panel per quantity. The figures need the optio
 ::: commol.profiles.ProfileResult.plot
 
 ::: commol.plotting.PlotConfig
+
+::: commol.plotting.SeriesSum

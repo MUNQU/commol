@@ -17,11 +17,12 @@ if TYPE_CHECKING:
     from commol._problem.problem import ObservedDataPoint
     from commol.plotting.config import PlotConfig
     from commol.plotting.panels import Plotted
+    from commol.plotting.sums import SeriesSum
 
 
 def plot_compared(
     results: "Mapping[str, Plotted]",
-    series: list[str] | None = None,
+    series: "list[str | SeriesSum] | None" = None,
     window: float | None = None,
     observed_data: "list[ObservedDataPoint] | None" = None,
     panels: Literal["series", "observations"] = "series",
@@ -50,9 +51,12 @@ def plot_compared(
     results : Mapping[str, SimulationResults | SimulationReplicates | Predictive]
         The results, by the label of their lines. Each has the outputs of
         the first; the model of the first names the series.
-    series : list[str] | None
-        What to draw, one panel each, as in ``ResultsPlot.series``. If None,
-        every output. Only with ``panels="series"``.
+    series : list[str | SeriesSum] | None
+        What to draw, one panel each, as in ``ResultsPlot.series``: an
+        output, a bin or accumulator id, or a `SeriesSum`, whose line in each
+        result is the sum of its series and whose band is the band of the
+        sums of each replicate or draw. If None, every output. Only with
+        ``panels="series"``.
     window : float | None
         The length of a window on the axis. Each line is then the gain of
         the series over each complete window, as `Simulation.windowed_totals`
@@ -102,6 +106,8 @@ def plot_compared(
     ValueError
         If there are no results; a result does not have the outputs of the
         first (the message names its key and the outputs that differ);
+        a `SeriesSum` of ``series`` has the label of an output, of a bin
+        or accumulator id or of another sum, or sums an output twice;
         `window` is not positive; the confidence level is out of range;
         ``axes`` has no panel of a series; `panels` is neither ``"series"``
         nor ``"observations"``; or, with ``panels="observations"``, `series`
@@ -109,8 +115,8 @@ def plot_compared(
         value at the position of an observation or at the start of its
         window.
     KeyError
-        If an entry of ``series`` is neither an output nor a bin or
-        accumulator id of the model.
+        If an entry of ``series``, or a series of a `SeriesSum`, is neither
+        an output nor a bin or accumulator id of the model.
     ImportError
         If matplotlib is not installed (``pip install 'commol[plot]'``).
 

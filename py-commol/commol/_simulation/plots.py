@@ -9,7 +9,7 @@ figure is drawn. The accessor is also what `plot_compared` reads of a run or
 of replicates (`commol.plotting.panels.PanelSource`).
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
 from commol._simulation.panels import (
@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from commol._problem.problem import ObservedDataPoint
     from commol._simulation.results import SimulationReplicates, SimulationResults
     from commol.plotting.config import PlotConfig
+    from commol.plotting.sums import SeriesSum
 
 
 class ResultsPlot:
@@ -61,7 +62,7 @@ class ResultsPlot:
         observed_data: "list[ObservedDataPoint] | None" = None,
         calibration_result: "CalibrationResult | None" = None,
         config: "PlotConfig | None" = None,
-        series: list[str] | None = None,
+        series: "list[str | SeriesSum] | None" = None,
         show_legend: bool = True,
         position_label: Callable[[float], str] | None = None,
         tick_every: float | None = None,
@@ -91,10 +92,12 @@ class ResultsPlot:
             their own units.
         config : PlotConfig | None
             Layout and style. If None, the defaults.
-        series : list[str] | None
-            What to draw, one panel each: an output name (such as ``A_g1``),
-            or a bin or accumulator id, which draws the sum of its outputs.
-            An exact output name wins over an id. If None, every output.
+        series : list[str | SeriesSum] | None
+            What to draw, one panel each: an output name (such as ``A_g1``);
+            a bin or accumulator id, which draws the sum of its outputs; or
+            a `SeriesSum`, which draws the sum of several series under its
+            label, with the observations of that label. An exact output
+            name wins over an id. If None, every output.
         show_legend : bool
             Whether each panel shows its legend.
         position_label : Callable[[float], str] | None
@@ -131,12 +134,14 @@ class ResultsPlot:
         ------
         ValueError
             If an entry of ``series`` is a bin or accumulator id of results
-            with no model; the results have no value at the position of an
+            with no model; a `SeriesSum` of ``series`` has the label of an
+            output, of a bin or accumulator id or of another sum, or sums an
+            output twice; the results have no value at the position of an
             observation read on its own or at the start of its window; or
             ``axes`` has no panel of a series.
         KeyError
-            If an entry of ``series`` is neither an output nor a bin or
-            accumulator id of the model.
+            If an entry of ``series``, or a series of a `SeriesSum`, is
+            neither an output nor a bin or accumulator id of the model.
         ImportError
             If matplotlib is not installed (``pip install 'commol[plot]'``).
         """
@@ -162,7 +167,7 @@ class ResultsPlot:
         observed_data: "list[ObservedDataPoint] | None" = None,
         calibration_result: "CalibrationResult | None" = None,
         config: "PlotConfig | None" = None,
-        series: list[str] | None = None,
+        series: "list[str | SeriesSum] | None" = None,
         axes: "Figure | None" = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
@@ -182,7 +187,7 @@ class ResultsPlot:
             it does not have counts as 1, with one warning for each factor.
         config : PlotConfig | None
             Layout, size and style. If None, the defaults.
-        series : list[str] | None
+        series : list[str | SeriesSum] | None
             What to draw, one panel each, as in `series`. If None, every
             output.
         axes : Figure | None
@@ -198,10 +203,12 @@ class ResultsPlot:
         Raises
         ------
         ValueError
-            If ``axes`` has no panel of a series.
+            If a `SeriesSum` of ``series`` has the label of an output, of a
+            bin or accumulator id or of another sum, or sums an output twice;
+            or ``axes`` has no panel of a series.
         KeyError
-            If an entry of ``series`` is neither an output nor a bin or
-            accumulator id of the model.
+            If an entry of ``series``, or a series of a `SeriesSum`, is
+            neither an output nor a bin or accumulator id of the model.
         ImportError
             If matplotlib is not installed (``pip install 'commol[plot]'``).
         """
@@ -312,7 +319,7 @@ class ResultsPlot:
         self,
         confidence_level: float,  # noqa: ARG002
         observed_data: "list[ObservedDataPoint]",
-        series: list[str],
+        series: "Sequence[str | SeriesSum]",
     ) -> list[Panel]:
         """The panels of `series`, as `series` draws them."""
         return run_panels(self._results, observed_data, series=series)
@@ -362,7 +369,7 @@ class ReplicatesPlot:
         observed_data: "list[ObservedDataPoint] | None" = None,
         calibration_result: "CalibrationResult | None" = None,
         config: "PlotConfig | None" = None,
-        series: list[str] | None = None,
+        series: "list[str | SeriesSum] | None" = None,
         show_legend: bool = True,
         position_label: Callable[[float], str] | None = None,
         tick_every: float | None = None,
@@ -390,7 +397,7 @@ class ReplicatesPlot:
             The values of the factors, as in `ResultsPlot.series`.
         config : PlotConfig | None
             Layout and style. If None, the defaults.
-        series : list[str] | None
+        series : list[str | SeriesSum] | None
             What to draw, as in `ResultsPlot.series`.
         show_legend : bool
             Whether each panel shows its legend.
@@ -449,7 +456,7 @@ class ReplicatesPlot:
         observed_data: "list[ObservedDataPoint] | None" = None,
         calibration_result: "CalibrationResult | None" = None,
         config: "PlotConfig | None" = None,
-        series: list[str] | None = None,
+        series: "list[str | SeriesSum] | None" = None,
         axes: "Figure | None" = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
@@ -467,7 +474,7 @@ class ReplicatesPlot:
             The values of the factors, as in `ResultsPlot.cumulative`.
         config : PlotConfig | None
             Layout, size and style. If None, the defaults.
-        series : list[str] | None
+        series : list[str | SeriesSum] | None
             What to draw, as in `ResultsPlot.series`.
         axes : Figure | None
             A figure of commol to draw on, as in `ResultsPlot.series`.
@@ -592,7 +599,7 @@ class ReplicatesPlot:
         self,
         confidence_level: float,
         observed_data: "list[ObservedDataPoint]",
-        series: list[str],
+        series: "Sequence[str | SeriesSum]",
     ) -> list[Panel]:
         """The panels of `series`, as `series` draws them."""
         return replicate_panels(
@@ -626,7 +633,7 @@ def run_series(
     observed_data: "list[ObservedDataPoint] | None" = None,
     calibration_result: "CalibrationResult | None" = None,
     config: "PlotConfig | None" = None,
-    series: list[str] | None = None,
+    series: "list[str | SeriesSum] | None" = None,
     show_legend: bool = True,
     position_label: Callable[[float], str] | None = None,
     tick_every: float | None = None,
@@ -659,7 +666,7 @@ def replicates_series(
     observed_data: "list[ObservedDataPoint] | None" = None,
     calibration_result: "CalibrationResult | None" = None,
     config: "PlotConfig | None" = None,
-    series: list[str] | None = None,
+    series: "list[str | SeriesSum] | None" = None,
     show_legend: bool = True,
     position_label: Callable[[float], str] | None = None,
     tick_every: float | None = None,
@@ -695,7 +702,7 @@ def run_cumulative(
     observed_data: "list[ObservedDataPoint] | None" = None,
     calibration_result: "CalibrationResult | None" = None,
     config: "PlotConfig | None" = None,
-    series: list[str] | None = None,
+    series: "list[str | SeriesSum] | None" = None,
     axes: "Figure | None" = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
@@ -717,7 +724,7 @@ def replicates_cumulative(
     observed_data: "list[ObservedDataPoint] | None" = None,
     calibration_result: "CalibrationResult | None" = None,
     config: "PlotConfig | None" = None,
-    series: list[str] | None = None,
+    series: "list[str | SeriesSum] | None" = None,
     axes: "Figure | None" = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
