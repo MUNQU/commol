@@ -52,7 +52,7 @@ PAGES = {
         "StochasticEventsSettings",
         "StochasticStepsSettings",
     },
-    "plotting": {"plot_compared", "PlotConfig"},
+    "plotting": {"plot_compared", "plot_forest", "PlotConfig"},
     "parallelism": {"set_threads", "threads", "get_threads", "get_levels"},
     "distributions": {
         "Uniform",
