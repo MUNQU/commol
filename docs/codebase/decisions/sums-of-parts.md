@@ -9,7 +9,7 @@ binomials. What the parts of a window are, and which readers read them, is on
 
 ## A model reads the sum of the parts
 
-`Noise::sum_log_density`, `sum_scores` and `sum_information`
+`Noise::sum_log_density`, `scaled_sum_scores` and `scaled_sum_information`
 (`crates/commol-calibration/src/likelihood/sums.rs`) read a term from the
 means of its parts; with one part they are the functions of one mean. A
 Poisson reads `Poisson(M)` and a normal `N(M, K · sd²)`, both exact. A
@@ -106,7 +106,7 @@ its total, `M`, `φ` and the counts, and points to `sum="moments"`: a
 `RuntimeError` in every method. Seven equal parts need 13 902 counts at
 `M = 10⁴, φ = 0.01`, 81 971 at `φ = 1`, 507 453 at `φ = 10`, 54 257 at
 `M = 10³, φ = 10`, 237 757 at `M = 10⁵, φ = 0.1` and 780 366 at `φ = 1`
-(`Noise::sum_information`, release, 0.16 s); the tests, at most 237 757.
+(`Noise::scaled_sum_information`, release, 0.16 s); the tests, at most 237 757.
 
 **Rule:** the exact reading ends within `MAX_COUNTS` or fails with the reason; it never switches to `"moments"` ([D2](https://github.com/MUNQU/commol/issues/498#issuecomment-6979416382)).
 

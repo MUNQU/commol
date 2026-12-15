@@ -40,7 +40,7 @@ below any posterior spread. The mixture skips such an end
 
 `Curvature::gauss_newton` reads the expected curvature of each observation's
 term over its arguments, the mean and the noise arguments of its model
-(`Noise::information`), through the Jacobian of `SensitivitySource` and the
+(`Noise::scaled_information`), through the Jacobian of `SensitivitySource` and the
 identity of each noise parameter: `Jᵀ W J` on the model parameters, with the
 cross terms where they do not vanish (a log-normal of a `Mean` center, the
 two arguments of a Student t). `Curvature::hessian` takes the central
@@ -106,7 +106,7 @@ as a difference of finite runs that overflows, so `Curvature::gauss_newton` find
 with a `MethodError::Failed` that names the observation, its part and, for a
 derivative, the parameter (`check_finite`). The curvature does not show an
 entry that it does not read: a derivative in a term of no curvature (a weight
-of 0, a noise whose information underflows) and the prediction of a loss,
+of 0, a count whose information underflows) and the prediction of a loss,
 whose curvature is finite with any weight. The gradient of the term is then
 not finite, in the meat of the sandwich and in information matching. The rule
 does not read the weights, as a run that is not finite is refused whatever
@@ -140,7 +140,7 @@ The units give `H_u = S Ĥ S`: `Ĥ`, the gradients of the terms and the
 curvature of a block (the `scaled` accessors) are in a unit of each parameter,
 and `S = diag(s)` (`Curvature::scales`) is `dθ/du` times a power of two, so a
 change of unit rounds nothing. For Gauss–Newton the power is the one at the largest `√c |A|`
-of the parameter over the arguments of the terms (`units`), kept as its
+of the parameter over the arguments of the terms (`units`), in the [unit of each argument](scores.md#scores-and-information-are-in-a-unit-of-each-argument), kept as its
 exponent, the sum of those of `√c` and `|A|`: the product of a finite root and
 a finite derivative can be above the largest number. For the Hessian it
 is `1/q_j`, with `q_j` the power of two of the step `h_j`: the differences are

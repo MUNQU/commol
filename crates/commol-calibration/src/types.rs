@@ -443,39 +443,87 @@ pub enum LossConfig {
 }
 
 impl LossConfig {
-    /// Contribution of one residual with weight `weight` to the running sum.
-    #[inline]
-    pub fn term(self, residual: f64, weight: f64) -> f64 {
-        match self {
-            LossConfig::SumSquaredError | LossConfig::RootMeanSquaredError => {
-                weight * residual * residual
-            }
-            LossConfig::MeanAbsoluteError => weight * residual.abs(),
-        }
-    }
-
-    /// Loss from the running sum of [`Self::term`] and the sum of the weights.
-    ///
-    /// Returns 0 for a mean loss whose weights sum to 0.
-    #[inline]
-    pub fn finish(self, sum: f64, weight_sum: f64) -> f64 {
-        match self {
-            LossConfig::SumSquaredError => sum,
-            LossConfig::RootMeanSquaredError if weight_sum > 0.0 => (sum / weight_sum).sqrt(),
-            LossConfig::MeanAbsoluteError if weight_sum > 0.0 => sum / weight_sum,
-            _ => 0.0,
-        }
-    }
-
-    /// Loss of `(residual, weight)` pairs.
+    /// Loss of `(residual, weight)` pairs, the one place that computes a
+    /// loss. A mean loss whose weights sum to 0 is 0. The root mean squared
+    /// error reads its squares in the unit of its largest residual
+    /// ([`Squares`]), so it is a number wherever its residuals are; a sum of
+    /// squares is the sum itself, above the largest number from residuals of
+    /// about `1.3e154`.
     pub fn aggregate(self, residuals: impl IntoIterator<Item = (f64, f64)>) -> f64 {
-        let (sum, weight_sum) =
+        match self {
+            LossConfig::SumSquaredError => {
+                residuals.into_iter().fold(0.0, |sum, (residual, weight)| {
+                    sum + weight * residual * residual
+                })
+            }
+            LossConfig::RootMeanSquaredError => Squares::of(residuals).root_mean(),
+            LossConfig::MeanAbsoluteError => {
+                let (sum, weight_sum) = residuals.into_iter().fold(
+                    (0.0, 0.0),
+                    |(sum, weight_sum), (residual, weight)| {
+                        (sum + weight * residual.abs(), weight_sum + weight)
+                    },
+                );
+                if weight_sum > 0.0 {
+                    sum / weight_sum
+                } else {
+                    0.0
+                }
+            }
+        }
+    }
+}
+
+/// The weighted squares `Σ w r²` of `(residual, weight)` pairs in the unit
+/// `4^k` of the power of two `2^k` above the largest residual of a weight
+/// other than 0, and `Σ w`: a sum of squares that is a number where `Σ w r²`
+/// is above the largest number or below the smallest. In the range of the
+/// squares it is `Σ w r² / 4^k`, bit for bit: a power of two moves the
+/// exponent only.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Squares {
+    /// `Σ w (r / 2^k)²`.
+    pub sum: f64,
+    /// The exponent `k`, 0 when every residual of a weight other than 0 is 0.
+    pub unit: i32,
+    /// `Σ w`.
+    pub weights: f64,
+}
+
+impl Squares {
+    /// The squares of `residuals`, `(residual, weight)` pairs, each residual
+    /// read in the unit of the largest of a weight other than 0.
+    pub fn of(residuals: impl IntoIterator<Item = (f64, f64)>) -> Self {
+        let residuals: Vec<(f64, f64)> = residuals.into_iter().collect();
+        let unit = residuals
+            .iter()
+            .filter(|&&(residual, weight)| residual != 0.0 && weight != 0.0)
+            .map(|&(residual, _)| libm::frexp(residual).1)
+            .max()
+            .unwrap_or(0);
+        let (sum, weights) =
             residuals
-                .into_iter()
-                .fold((0.0, 0.0), |(sum, weight_sum), (residual, weight)| {
-                    (sum + self.term(residual, weight), weight_sum + weight)
+                .iter()
+                .fold((0.0, 0.0), |(sum, weights), &(residual, weight)| {
+                    // A residual of weight 0 adds 0, or NaN when it is not a
+                    // number, as in the plain formula, in any unit.
+                    let residual = if weight == 0.0 {
+                        residual
+                    } else {
+                        libm::ldexp(residual, -unit)
+                    };
+                    (sum + weight * residual * residual, weights + weight)
                 });
-        self.finish(sum, weight_sum)
+        Self { sum, unit, weights }
+    }
+
+    /// `√(Σ w r² / Σ w)`, or 0 when the weights sum to 0.
+    pub fn root_mean(self) -> f64 {
+        if self.weights > 0.0 {
+            libm::ldexp((self.sum / self.weights).sqrt(), self.unit)
+        } else {
+            0.0
+        }
     }
 }
 
@@ -917,7 +965,7 @@ pub struct CalibrationResultWithHistory {
 
 #[cfg(test)]
 mod loss_tests {
-    use super::LossConfig;
+    use super::{LossConfig, Squares};
 
     // Residuals 3 and -1 with weights 2 and 0.5.
     const WEIGHTED: [(f64, f64); 2] = [(3.0, 2.0), (-1.0, 0.5)];
@@ -957,6 +1005,37 @@ mod loss_tests {
             0.0
         );
         assert_eq!(LossConfig::MeanAbsoluteError.aggregate([]), 0.0);
+    }
+
+    #[test]
+    fn rmse_reads_its_squares_in_the_unit_of_its_largest_residual() {
+        // In the range of the squares it is the plain formula, bit for bit;
+        // residuals of 2^±600, whose squares are beyond the range of a
+        // number, have it 2^±600 times. Residuals of 0 have none.
+        let rmse = LossConfig::RootMeanSquaredError.aggregate(WEIGHTED);
+        assert_eq!(rmse, (18.5_f64 / 2.5).sqrt());
+        for k in [-600, 600] {
+            let unit = 2f64.powi(k);
+            let scaled = WEIGHTED.map(|(residual, weight)| (residual * unit, weight));
+            assert_eq!(
+                LossConfig::RootMeanSquaredError.aggregate(scaled),
+                rmse * unit
+            );
+        }
+        assert_eq!(
+            LossConfig::RootMeanSquaredError.aggregate([(0.0, 1.0)]),
+            0.0
+        );
+    }
+
+    #[test]
+    fn a_residual_of_weight_0_sets_no_unit_of_the_squares() {
+        // Read in the unit of 1e200, the squares of 0.5 would be 0; a
+        // residual that is not a number is still one, as in the plain formula.
+        let rmse = LossConfig::RootMeanSquaredError;
+        assert_eq!(rmse.aggregate([(0.5, 1.0), (1e200, 0.0), (-0.5, 1.0)]), 0.5);
+        assert!(rmse.aggregate([(0.5, 1.0), (f64::NAN, 0.0)]).is_nan());
+        assert_eq!(Squares::of([(1e200, 0.0)]).unit, 0);
     }
 }
 

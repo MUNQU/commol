@@ -557,12 +557,15 @@ fn an_exact_sum_that_does_not_end_fails() {
     // above 0 and the information do not reach a negligible term within the
     // counts, and fail at once.
     let heavy = [2.0; 7];
-    assert_eq!(exact(1e6).sum_information(&heavy), Err(unended(14.0, 1e6)));
+    assert_eq!(
+        exact(1e6).scaled_sum_information(&heavy, true),
+        Err(unended(14.0, 1e6))
+    );
     assert_eq!(exact(1e6).sum_tails(0.0, &heavy), Err(unended(14.0, 1e6)));
     // A mean at the counts leaves no count above it.
     let large = [2e5; 7];
     assert_eq!(
-        exact(0.01).sum_information(&large),
+        exact(0.01).scaled_sum_information(&large, true),
         Err(unended(1.4e6, 0.01))
     );
     // A total at the counts.
@@ -572,7 +575,10 @@ fn an_exact_sum_that_does_not_end_fails() {
         exact(0.5).sum_log_density(y, &parts),
         Err(unended(3.0, 0.5))
     );
-    assert_eq!(exact(0.5).sum_scores(y, &parts), Err(unended(3.0, 0.5)));
+    assert_eq!(
+        exact(0.5).scaled_sum_scores(y, &parts, true),
+        Err(unended(3.0, 0.5))
+    );
     assert_eq!(exact(0.5).sum_tails(y, &parts), Err(unended(3.0, 0.5)));
     // The moments read the same sums.
     let moments = Noise::NegativeBinomial {
@@ -659,14 +665,18 @@ fn a_sum_of_no_mean_or_no_dispersion_has_finite_information() {
     for sum in [Sum::Exact, Sum::Moments] {
         // Parts of mean 0: the mass at 0, whose scores are −1 for each mean
         // and 0 for φ.
-        let information = nb(0.5, sum).sum_information(&[0.0, 0.0]).unwrap();
+        let information = nb(0.5, sum)
+            .scaled_sum_information(&[0.0, 0.0], true)
+            .unwrap();
         assert_eq!(
             information,
             vec![1.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0],
             "{sum:?}"
         );
         assert_eq!(
-            nb(0.5, sum).sum_scores(0.0, &[0.0, 0.0]).unwrap(),
+            nb(0.5, sum)
+                .scaled_sum_scores(0.0, &[0.0, 0.0], true)
+                .unwrap(),
             vec![-1.0, -1.0, 0.0]
         );
 
@@ -674,7 +684,7 @@ fn a_sum_of_no_mean_or_no_dispersion_has_finite_information() {
         // pair of means, and for φ the variance of its score, (Σμ²)²/(2M²).
         let parts = [1.0, 2.0];
         for phi in [0.0, 1e-100] {
-            let information = nb(phi, sum).sum_information(&parts).unwrap();
+            let information = nb(phi, sum).scaled_sum_information(&parts, true).unwrap();
             for entry in [0, 1, 3, 4] {
                 assert!(
                     relative(information[entry], 1.0 / 3.0) < 1e-9,
@@ -719,8 +729,8 @@ fn an_exact_sum_of_a_large_total_is_cheap() {
     let started = std::time::Instant::now();
     let density = exact.sum_log_density(y, &parts).unwrap();
     let tails = [y, 2.0 * y].map(|y| exact.sum_tails(y, &parts).unwrap());
-    let scores = exact.sum_scores(y, &parts).unwrap();
-    let information = exact.sum_information(&parts).unwrap();
+    let scores = exact.scaled_sum_scores(y, &parts, true).unwrap();
+    let information = exact.scaled_sum_information(&parts, true).unwrap();
     let elapsed = started.elapsed().as_secs_f64();
     // About 0.07 s in a release build and 0.8 s in a debug one; the limit
     // leaves room for a loaded machine.
@@ -761,7 +771,7 @@ fn an_exact_sum_of_a_large_total_is_cheap() {
         overdispersion: phi / k as f64,
         sum: None,
     };
-    let [score_mean, score_phi] = total.scores(y, mean)[..] else {
+    let [score_mean, score_phi] = total.scaled_scores(y, mean, true)[..] else {
         panic!("a negative binomial has two scores");
     };
     for score in &scores[..k] {
@@ -771,7 +781,7 @@ fn an_exact_sum_of_a_large_total_is_cheap() {
         relative(scores[k], score_phi / k as f64) < 1e-10,
         "{scores:?}"
     );
-    let expected = total.information(mean);
+    let expected = total.scaled_information(mean, true);
     let size = k + 1;
     let means: f64 = (0..k)
         .flat_map(|a| (0..k).map(move |b| a * size + b))

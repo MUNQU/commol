@@ -1,5 +1,5 @@
-"""A flow read by an observation of a large scale, whose curvature is near the
-range of a number."""
+"""A flow read by an observation of a large or a small scale, whose curvature
+is near the range of a number."""
 
 from commol import (
     CalibrationProblem,
@@ -21,14 +21,15 @@ def far_calibrator(
     low: float = 0.0,
     amount: float = 0.0,
     far: float = 1000.0,
+    sd: float = 1.0,
 ) -> Calibrator:
     """
     A flow ``rate`` from A to B, from ``amount`` in B, with ``c`` in
     ``[low, low + 100]``, and the observation "far" at 20 of ``scale`` times
-    B, seen at ``scale · far``.
+    B, seen at ``scale · far`` with a normal model of ``sd``.
 
-    With the defaults the fit is ``c = 50``, and the curvature of ``c`` on the
-    unbounded scale is ``2.5e5 · scale²``.
+    With the defaults, an ``sd`` of 1 among them, the fit is ``c = 50``, and
+    the curvature of ``c`` on the unbounded scale is ``2.5e5 · scale²``.
     """
     model = build(
         a_to_b_builder(
@@ -44,7 +45,7 @@ def far_calibrator(
         parameters=[bounded("c", low, low + 100.0, initial_guess=low + 50.0)],
         observation_models={
             "B": NormalObservations(sd=0.1),
-            "far": NormalObservations(sd=1.0),
+            "far": NormalObservations(sd=sd),
         },
         optimization_config=NelderMeadConfig(max_iterations=5000, sd_tolerance=1e-12),
         seed=2,

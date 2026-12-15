@@ -6,20 +6,26 @@ What weights, bounds and constraints mean in a calibration, which values an engi
 
 ## One meaning of an observation weight
 
-`LossConfig::term` and `LossConfig::finish` in
-`crates/commol-calibration/src/types.rs` compute every loss: `sse` is
-`Σ w·r²`, `rmse` is `√(Σ w·r² / Σ w)`, `mae` is `Σ w·|r| / Σ w`. The
-likelihood of observation models (`Likelihood::pointwise` in
-`crates/commol-calibration/src/likelihood/mod.rs`) is `Σ w·log p`: a weight
+`LossConfig::aggregate` in `crates/commol-calibration/src/types.rs` computes
+every loss: `sse` is `Σ w·r²`, `rmse` is `√(Σ w·r² / Σ w)`, `mae` is
+`Σ w·|r| / Σ w`. The likelihood of observation models (`Likelihood::pointwise`
+in `crates/commol-calibration/src/likelihood/mod.rs`) is `Σ w·log p`: a weight
 is a power of its term, so a weight of 2 counts the observation twice in a
 likelihood as in every loss. The discrepancy (`discrepancy.rs`) calls them
-for the optimizer and for every method that reads the loss.
+for the optimizer and for every method that reads the loss, and ABC for each
+series. The root mean squared error, and the root mean square of a series
+that `normalize_observations` divides its residuals by (`series_rms`), read
+their squares in the unit of the largest value of a weight other than 0
+(`Squares`), a power of two: in the range of the squares they are the plain
+formulas, bit for bit, and beyond it a number. A series has its own scale
+whatever its unit; one whose root mean square is 0 or subnormal has 1.
 
 **Rule:** never write a loss formula or a log density of an observation
 elsewhere.
 
 **Guards:** `commol-calibration/src/types.rs` `loss_tests`; `discrepancy::tests`;
-`crates/commol-calibration/tests/test_likelihood.rs::a_weight_of_two_is_the_observation_twice`.
+`crates/commol-calibration/tests/test_likelihood.rs::a_weight_of_two_is_the_observation_twice`,
+`tests/uncertainty/test_observation_scales.py::test_a_normalized_loss_reads_each_series_in_its_own_scale`.
 
 ## A problem has a loss or observation models
 

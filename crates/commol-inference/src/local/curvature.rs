@@ -6,12 +6,15 @@
 //! ([`commol_calibration::CalibrationProblem::term_derivatives`]): over the
 //! arguments of the term, the means `μₜ` of its parts and the noise
 //! arguments of its observation model, it is `wᵢ` times the Fisher
-//! information of the model, or `2 w n²` for the sum of squares. The chain
-//! rule through the Jacobian `J` of the means of the parts
+//! information of the model, or `2 w n²` for the sum of squares, in a unit
+//! of each argument (`TermDerivatives::units`). The chain rule through the
+//! Jacobian `J` of the means of the parts
 //! ([`crate::sensitivity::PartSensitivities`]) and the identity of the noise
-//! parameters gives `H_θ = Σᵢ Aᵢᵀ Cᵢ Aᵢ`, which is `Jᵀ W J` on the model
-//! parameters. On the unbounded scale, `H_u = D · H_θ · D`; the curvature of
-//! the log Jacobian is left out. The Hessian takes central differences of the
+//! parameters, both read in those units, gives `H_θ = Σᵢ Aᵢᵀ Cᵢ Aᵢ`, which is
+//! `Jᵀ W J` on the model parameters: the units of the arguments cancel, and
+//! `Cᵢ` neither overflows nor underflows with the scale of its observation.
+//! On the unbounded scale, `H_u = D · H_θ · D`; the curvature of the log
+//! Jacobian is left out. The Hessian takes central differences of the
 //! objective itself, the observed curvature, for a fit with large residuals or
 //! a wrong model, where the expected and the observed curvature differ.
 //!
@@ -66,7 +69,8 @@ pub struct Curvature {
     matrix: Matrix,
     gradients: Matrix,
     terms: Vec<TermDerivatives>,
-    /// One row per argument of each term ([`argument_rows`]).
+    /// One row per argument of each term ([`argument_rows`]), in the unit of
+    /// its argument and in those of the parameters.
     arguments: Matrix,
     /// The first row of each term.
     first_arguments: Vec<usize>,
@@ -165,11 +169,18 @@ impl Curvature {
                 Some(first)
             })
             .collect();
+        let argument_units: Vec<i32> = terms
+            .iter()
+            .flat_map(|term| term.units.iter().copied())
+            .collect();
         let units = units(&terms, &first_arguments, &arguments);
+        // Each row in the unit of its argument and of its parameter at once,
+        // since either alone can leave the range of a number.
         for (j, &unit) in units.iter().enumerate() {
             for rows in [&mut arguments, &mut argument_errors] {
-                rows.column_mut(j)
-                    .apply(|entry| *entry = libm::ldexp(*entry, -unit));
+                for (entry, &argument_unit) in rows.column_mut(j).iter_mut().zip(&argument_units) {
+                    *entry = libm::ldexp(*entry, -argument_unit - unit);
+                }
             }
         }
         let p = fit.len();
@@ -460,7 +471,8 @@ impl Curvature {
 /// The rounding of the runs at the fit in the Gauss–Newton curvature of
 /// parameter `j`, per unit of its step, in its units: `Σ_i Σ_{a,b} |C_i,ab|
 /// |A_i,bj| e_i,a`, with `e_i,a` the rounding of each mean of a part,
-/// `roundings` ([`run_rounding`]), and 0 for a noise argument. A rounding `e`
+/// `roundings` ([`run_rounding`]), read in the unit of its argument like `C`
+/// and `A`, and 0 for a noise argument. A rounding `e`
 /// of a mean moves the objective at a step `h` by about `|C A| h e`, and its
 /// second difference by that over `h²`. The term of the residual at the fit is
 /// left out: under the bound of a step the change of the residual over the
@@ -472,7 +484,7 @@ fn rounding_of_runs(curvature: &Curvature, roundings: &[f64], j: usize) -> f64 {
     for (term, &first) in curvature.terms.iter().zip(&curvature.first_arguments) {
         let count = argument_count(term);
         for a in 0..term.parts {
-            let rounding = roundings[part + a];
+            let rounding = libm::ldexp(roundings[part + a], -term.units[a]);
             for b in 0..count {
                 sum += term.curvature[a * count + b].abs()
                     * curvature.arguments[(first + b, j)].abs()
@@ -618,14 +630,17 @@ fn argument_rows(terms: &[TermDerivatives], parts: &Matrix, own: f64) -> Matrix 
 /// The exponent of the unit of each parameter: of the power of two at the
 /// largest `√c_aa |A_aj|` over the arguments of every term, the root of what
 /// one argument adds to the curvature of the parameter, or 0 when each is 0.
-/// The product of a finite root and a finite derivative can be above the
-/// largest number, so its exponent is the sum of those of its factors.
+/// `c_aa` is in the unit `2^k` of its argument (`TermDerivatives::units`) and
+/// `arguments` are not, so the root is `√c_aa · 2^-k |A_aj|`. The product of a
+/// finite root and a finite derivative can be above the largest number, so its
+/// exponent is the sum of those of its factors.
 fn units(terms: &[TermDerivatives], first_arguments: &[usize], arguments: &Matrix) -> Vec<i32> {
     let mut largest = vec![None; arguments.ncols()];
     for (term, first) in terms.iter().zip(first_arguments) {
         let count = argument_count(term);
         for a in 0..count {
             let (root, root_exponent) = libm::frexp(term.curvature[a * count + a].sqrt());
+            let root_exponent = root_exponent - term.units[a];
             for (j, largest) in largest.iter_mut().enumerate() {
                 let (derivative, exponent) = libm::frexp(arguments[(first + a, j)].abs());
                 // The fractions are in [1/2, 1) for a finite size that is not

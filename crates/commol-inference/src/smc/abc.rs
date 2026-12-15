@@ -115,16 +115,14 @@ impl<'a, E: SimulationEngine> AbcTarget<'a, E> {
                 .expect("the loss of a run has no violation"),
             Distance::Series(metric) => {
                 let loss = metric.loss();
-                let mut sums = vec![(0.0, 0.0); self.count];
+                let mut series = vec![Vec::new(); self.count];
                 for (i, &predicted) in predictions.iter().enumerate() {
                     let residual = (discrepancy.observed()[i] - predicted) * self.scale[i];
-                    let weight = discrepancy.weights()[i];
-                    let sum = &mut sums[self.series[i]];
-                    sum.0 += loss.term(residual, weight);
-                    sum.1 += weight;
+                    series[self.series[i]].push((residual, discrepancy.weights()[i]));
                 }
-                sums.into_iter()
-                    .map(|(sum, weight)| loss.finish(sum, weight))
+                series
+                    .into_iter()
+                    .map(|residuals| loss.aggregate(residuals))
                     .fold(0.0, f64::max)
             }
         }

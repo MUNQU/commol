@@ -11,7 +11,7 @@ use std::sync::Mutex;
 
 use commol_calibration::Workspace;
 use commol_calibration::{
-    Argument, CalibrationParameter, CalibrationParameterType, CalibrationProblem,
+    Argument, CalibrationParameter, CalibrationParameterType, CalibrationProblem, Center,
     DiscrepancyConfig, LossConfig, Noise, ObservationModel, ObservedDataPoint, ReplicateSummary,
     Replicates,
 };
@@ -1518,14 +1518,16 @@ fn a_hessian_reads_no_step_within_the_rounding_of_its_parameter_or_its_runs() {
     // An unbounded b at 1e12, whose rounding is 2⁻¹³, with x on the line and
     // far at its prediction. At 1e148 the shorter step is 2¹⁷. At 1e157 it is
     // 2⁻¹³, whose points are exact, and the runs of far, 1e169, round by about
-    // their change; at 3e157 it is 2⁻¹⁴, and a point of it rounds.
+    // their change; at 3e157 it is 2⁻¹⁴, and a point of it rounds. With the
+    // value, the scale and the sd of far in a unit of 2⁻³⁰⁰, the rounding of
+    // its runs is read in that unit, and refuses the same steps.
     let fit = [0.05, 1e12];
-    let problem_at = |scale: f64| {
+    let problem_at = |scale: f64, unit: f64| {
         let values: Vec<f64> = (0..9).map(|t| fit[0] + fit[1] * t as f64).collect();
         let mut data = observed("x", &values);
-        let mut far = ObservedDataPoint::new(4.0, "y".to_string(), scale * fit[1]);
+        let mut far = ObservedDataPoint::new(4.0, "y".to_string(), scale * unit * fit[1]);
         far.label = "far".to_string();
-        far.scale = scale;
+        far.scale = scale * unit;
         data.push(far);
         CalibrationProblem::new(
             Curve::new(Shape::LineAndSlope),
@@ -1538,13 +1540,13 @@ fn a_hessian_reads_no_step_within_the_rounding_of_its_parameter_or_its_runs() {
             vec![],
             DiscrepancyConfig::Likelihood(vec![
                 normal("x", Argument::Value(0.5)),
-                normal("far", Argument::Value(1.0)),
+                normal("far", Argument::Value(unit)),
             ]),
         )
         .unwrap()
     };
-    let variances = |scale: f64| {
-        let problem = problem_at(scale);
+    let variances = |scale: f64, unit: f64| {
+        let problem = problem_at(scale, unit);
         let source = FiniteDifferences::new(&problem, Design::Observations).unwrap();
         let expected = Curvature::gauss_newton(&problem, &source, &fit).unwrap();
         let variance = |curvature: &Curvature| laplace(curvature).unwrap().covariance()[(1, 1)];
@@ -1552,18 +1554,20 @@ fn a_hessian_reads_no_step_within_the_rounding_of_its_parameter_or_its_runs() {
             .map(|curvature| (variance(&curvature), variance(&expected)))
     };
 
-    let (variance, expected) = variances(1e148).unwrap();
-    assert!(
-        (variance / expected - 1.0).abs() < 1e-6,
-        "{variance} against {expected}"
-    );
-    let runs = "the predictions of the model at the fit";
-    for (scale, what) in [(1e157, runs), (3e157, "'b'")] {
-        assert_eq!(
-            variances(scale).unwrap_err(),
-            too_large_for_the_hessian(what),
-            "{scale:e}"
+    for unit in [1.0, 2f64.powi(-300)] {
+        let (variance, expected) = variances(1e148, unit).unwrap();
+        assert!(
+            (variance / expected - 1.0).abs() < 1e-6,
+            "{variance} against {expected} in {unit:e}"
         );
+        let runs = "the predictions of the model at the fit";
+        for (scale, what) in [(1e157, runs), (3e157, "'b'")] {
+            assert_eq!(
+                variances(scale, unit).unwrap_err(),
+                too_large_for_the_hessian(what),
+                "{scale:e} in {unit:e}"
+            );
+        }
     }
 }
 
@@ -2350,11 +2354,162 @@ fn a_covariance_does_not_depend_on_the_unit_of_a_parameter() {
     }
 }
 
+/// The observation model of observations in the unit given.
+type ModelInUnits = fn(f64) -> ObservationModel;
+
+/// The covariances of the Laplace approximation and of the sandwich, with
+/// blocks of 2, of the line `x = a + b·t` near its fit, with the curvature
+/// `kind`, when each observation sees the share `unit` of `x`, `unit · x` is
+/// its value and `model(unit)` its observation model.
+fn covariances_of_observations_in_units(
+    unit: f64,
+    model: ModelInUnits,
+    kind: CurvatureKind,
+) -> [Matrix; 2] {
+    let discrepancy = DiscrepancyConfig::Likelihood(vec![("x".to_string(), model(unit))]);
+    covariances_of_scaled_observations(unit, discrepancy, false, kind)
+}
+
+/// The covariances of [`covariances_of_observations_in_units`] for the
+/// observations measured by `discrepancy`, a loss that normalizes its series
+/// when `normalized`.
+fn covariances_of_scaled_observations(
+    unit: f64,
+    discrepancy: DiscrepancyConfig,
+    normalized: bool,
+    kind: CurvatureKind,
+) -> [Matrix; 2] {
+    let (line, fit) = line_in_units(1.0, 0.5);
+    let observations = line
+        .observed_data()
+        .iter()
+        .map(|obs| {
+            let mut obs = obs.clone();
+            obs.value *= unit;
+            obs.scale = unit;
+            obs
+        })
+        .collect();
+    let problem = CalibrationProblem::new(
+        Curve::new(Shape::Units(1.0)),
+        observations,
+        line.parameters().to_vec(),
+        None,
+        vec![],
+        discrepancy,
+    )
+    .unwrap()
+    .with_observation_normalization(normalized)
+    .unwrap();
+    let curvature = curvature_at(&problem, &fit, kind).unwrap();
+    let sandwich = sandwich_approximation(&problem, &fit, kind, 2).unwrap();
+    [
+        laplace(&curvature).unwrap().covariance().clone(),
+        sandwich.gaussian.covariance().clone(),
+    ]
+}
+
+#[test]
+fn a_covariance_does_not_depend_on_the_unit_of_the_observations() {
+    // Each observation sees the share c = 2^k of x, its value is c·x, and the
+    // scale of its model is c times one too: the standardized residuals and
+    // the derivatives of the means over that scale do not change, so the
+    // Gauss–Newton covariances are the same, bit for bit. The square of the
+    // scale is below the smallest normal number at 2⁻⁵³⁰, below any number at
+    // 2⁻¹⁰⁰⁰, and above the largest from 2⁵¹³. A log-normal has no scale but
+    // its mean, and the logarithms of the values and the means round its
+    // scores, so its sandwich is not compared.
+    let models: [(&str, ModelInUnits, bool); 3] = [
+        (
+            "normal",
+            |unit| ObservationModel::Normal {
+                sd: Argument::Value(0.5 * unit),
+            },
+            true,
+        ),
+        (
+            "student t",
+            |unit| ObservationModel::StudentT {
+                df: Argument::Value(4.0),
+                scale: Argument::Value(0.5 * unit),
+            },
+            true,
+        ),
+        (
+            "log-normal",
+            |_| ObservationModel::LogNormal {
+                sigma: Argument::Value(0.3),
+                center: Center::Mean,
+            },
+            false,
+        ),
+    ];
+    for (name, model, sandwich_too) in models {
+        let [laplace, sandwich] =
+            covariances_of_observations_in_units(1.0, model, CurvatureKind::GaussNewton);
+        for exponent in [-1000, -530, 530, 1000] {
+            let unit = 2f64.powi(exponent);
+            let [scaled_laplace, scaled_sandwich] =
+                covariances_of_observations_in_units(unit, model, CurvatureKind::GaussNewton);
+            assert_eq!(scaled_laplace, laplace, "{name} at 2^{exponent}");
+            if sandwich_too {
+                assert_eq!(scaled_sandwich, sandwich, "{name} at 2^{exponent}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_normalized_loss_has_the_covariance_of_any_unit_of_its_observations() {
+    // The scale of the series of x is c = 2^k times the one in a unit of 1,
+    // so each normalized residual is the same, and the mean of each
+    // observation is read in the unit of that scale, bit for bit: the square
+    // of the normalization is beyond the range of a number from 2^±512, as
+    // are the squares of the root mean squared error without a
+    // normalization, whose residuals it reads in the unit of the largest.
+    // That error is c times, so its curvature is c times, and its Laplace
+    // covariance 1/c times, while its sandwich has no unit.
+    let covariances = |unit: f64, loss: LossConfig, normalized: bool| {
+        let discrepancy = DiscrepancyConfig::Loss(loss);
+        covariances_of_scaled_observations(
+            unit,
+            discrepancy,
+            normalized,
+            CurvatureKind::GaussNewton,
+        )
+    };
+    for loss in [
+        LossConfig::SumSquaredError,
+        LossConfig::RootMeanSquaredError,
+    ] {
+        let expected = covariances(1.0, loss, true);
+        for exponent in [-1000, -530, 530, 1000] {
+            let unit = 2f64.powi(exponent);
+            assert_eq!(
+                covariances(unit, loss, true),
+                expected,
+                "{loss:?} at 2^{exponent}"
+            );
+        }
+    }
+    let [laplace, sandwich] = covariances(1.0, LossConfig::RootMeanSquaredError, false);
+    for exponent in [-600, 600] {
+        let unit = 2f64.powi(exponent);
+        assert_eq!(
+            covariances(unit, LossConfig::RootMeanSquaredError, false),
+            [&laplace / unit, sandwich.clone()],
+            "at 2^{exponent}"
+        );
+    }
+}
+
 #[test]
 fn a_unit_holds_a_derivative_whose_product_with_the_root_of_its_information_overflows() {
-    // With an sd of 2⁻³⁰ the root of the information is 2³⁰, and at 2¹⁰⁰⁰
-    // its product with the derivative 7·2¹⁰⁰⁰ of the last mean by b is above
-    // the largest number, while both are finite.
+    // With an sd of 2⁻³⁰, the unit of the means, the root of the information
+    // is 1 in it, and at 2¹⁰⁰⁰ the derivative 7·2¹⁰⁰⁰ of the last mean by b is
+    // 7·2¹⁰³⁰ in that unit, above the largest number: each row of the
+    // curvature is read in the units of its argument and of its parameter at
+    // once.
     let sd = 2f64.powi(-30);
     for kind in [CurvatureKind::GaussNewton, CurvatureKind::Hessian] {
         assert_eq!(
@@ -3011,9 +3166,13 @@ fn the_gradient_of_a_sum_is_that_of_its_density() {
         for y in [0.0, 3.0, 8.0, 21.0] {
             let log_density =
                 |point: &[f64]| noise_of(point).sum_log_density(y, &point[..4]).unwrap();
-            let scores = noise_of(&point).sum_scores(y, &parts).unwrap();
+            let scores = noise_of(&point).scaled_sum_scores(y, &parts, true).unwrap();
+            let units = noise_of(&point).sum_units(&parts);
             assert_eq!(scores.len(), point.len(), "{name}");
+            assert_eq!(units.len(), point.len(), "{name}");
             for (index, score) in scores.iter().enumerate() {
+                // With units of 1.
+                let score = libm::ldexp(*score, -units[index]);
                 let expected = central(&log_density, &point, index);
                 assert!(
                     (score - expected).abs() <= 1e-6 * expected.abs().max(1.0),
@@ -3100,11 +3259,16 @@ fn the_information_of_a_sum_is_that_of_its_density() {
                 }
             }
         }
-        let information = noise_of(&point).sum_information(&parts).unwrap();
+        let information = noise_of(&point)
+            .scaled_sum_information(&parts, true)
+            .unwrap();
+        let units = noise_of(&point).sum_units(&parts);
         for a in 0..size {
             for b in 0..size {
                 let scale = (expected[a * size + a] * expected[b * size + b]).sqrt();
-                let (actual, expected) = (information[a * size + b], expected[a * size + b]);
+                // With units of 1.
+                let actual = libm::ldexp(information[a * size + b], -units[a] - units[b]);
+                let expected = expected[a * size + b];
                 assert!(
                     (actual - expected).abs() <= 1e-6 * scale,
                     "{name}, entry ({a}, {b}): {actual} against {expected}"
@@ -3112,12 +3276,13 @@ fn the_information_of_a_sum_is_that_of_its_density() {
             }
         }
     }
-    // A normal sum: the information of N(M, K sd²) over (μ₁, μ₂, sd).
-    let information = Noise::Normal { sd: 2.0 }
-        .sum_information(&[1.0, 3.0])
-        .unwrap();
-    let mean = 1.0 / 8.0;
-    let expected = [mean, mean, 0.0, mean, mean, 0.0, 0.0, 0.0, 0.5];
+    // A normal sum: the information of N(M, K sd²) over (μ₁, μ₂, sd), in
+    // the unit 2 of the sd 2√2 of the sum.
+    let normal = Noise::Normal { sd: 2.0 };
+    assert_eq!(normal.sum_units(&[1.0, 3.0]), vec![1, 1, 1]);
+    let information = normal.scaled_sum_information(&[1.0, 3.0], true).unwrap();
+    let mean = 4.0 / 8.0;
+    let expected = [mean, mean, 0.0, mean, mean, 0.0, 0.0, 0.0, 2.0];
     for (actual, expected) in information.iter().zip(expected) {
         assert!((actual - expected).abs() < 1e-15, "{information:?}");
     }

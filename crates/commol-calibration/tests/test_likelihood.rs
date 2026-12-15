@@ -8,7 +8,8 @@ use std::sync::{Arc, Mutex};
 use commol_calibration::{
     Argument, CalibrationParameter, CalibrationParameterType, CalibrationProblem, Center,
     DerivativesError, DiscrepancyConfig, LossConfig, Noise, ObservationModel, ObservedDataPoint,
-    OptimizationObjective, ReplicateSummary, Replicates, Sum, Tails, Violation, Workspace,
+    OptimizationObjective, ReplicateSummary, Replicates, Sum, Tails, TermDerivatives, Violation,
+    Workspace,
 };
 use commol_core::{ModelValue, SimulationEngine, SimulationError, ValuePlan};
 
@@ -667,7 +668,7 @@ fn close_to(actual: f64, expected: f64, relative: f64) {
 #[test]
 fn fisher_information_of_each_model_has_its_closed_form() {
     let mean = 3.5;
-    let poisson = Noise::Poisson.information(mean);
+    let poisson = Noise::Poisson.scaled_information(mean, true);
     assert_eq!(poisson.len(), 1);
     close(poisson[0], 1.0 / mean);
 
@@ -678,7 +679,7 @@ fn fisher_information_of_each_model_has_its_closed_form() {
         overdispersion: a[1],
         sum: None,
     };
-    let information = negative_binomial(&[mean, phi]).information(mean);
+    let information = negative_binomial(&[mean, phi]).scaled_information(mean, true);
     let expected = count_information(&negative_binomial, &[mean, phi], 400);
     close(information[0], 1.0 / (mean + phi * mean * mean));
     close_to(information[0], expected[0], 1e-7);
@@ -687,7 +688,7 @@ fn fisher_information_of_each_model_has_its_closed_form() {
     close_to(information[3], expected[3], 1e-7);
 
     // Of the mean of a binomial, not of its probability: n/(p(1−p)) / n².
-    let binomial = Noise::Binomial { trials: 12 }.information(3.0);
+    let binomial = Noise::Binomial { trials: 12 }.scaled_information(3.0, true);
     let p = 3.0 / 12.0;
     close(binomial[0], 1.0 / (12.0 * p * (1.0 - p)));
 }
@@ -728,10 +729,25 @@ fn continuous_information(
     information
 }
 
+/// The information of `noise` at `mean` with units of 1: the entry of the
+/// arguments `a` and `b` is `2^-(k_a + k_b)` times the one in the units
+/// `2^k` of [`Noise::units`].
+fn information_in_units_of_one(noise: Noise, mean: f64) -> Vec<f64> {
+    let units = noise.units(mean);
+    let k = units.len();
+    noise
+        .scaled_information(mean, true)
+        .iter()
+        .enumerate()
+        .map(|(index, &entry)| libm::ldexp(entry, -units[index / k] - units[index % k]))
+        .collect()
+}
+
 #[test]
 fn fisher_information_of_continuous_models_is_the_variance_of_their_scores() {
     let normal = |a: &[f64]| Noise::Normal { sd: a[1] };
-    let information = normal(&[2.0, 1.5]).information(2.0);
+    // The unit of an sd of 1.5 is 1.
+    let information = normal(&[2.0, 1.5]).scaled_information(2.0, true);
     assert_eq!(information, vec![1.0 / 2.25, 0.0, 0.0, 2.0 / 2.25]);
 
     let student = |a: &[f64]| Noise::StudentT {
@@ -739,7 +755,7 @@ fn fisher_information_of_continuous_models_is_the_variance_of_their_scores() {
         scale: a[2],
     };
     let arguments = [1.0, 4.5, 2.0];
-    let information = student(&arguments).information(1.0);
+    let information = information_in_units_of_one(student(&arguments), 1.0);
     let expected = continuous_information(&student, &arguments, 1.0, 2.0, false);
     for (actual, expected) in information.iter().zip(&expected) {
         assert!(
@@ -754,7 +770,7 @@ fn fisher_information_of_continuous_models_is_the_variance_of_their_scores() {
             center,
         };
         let arguments = [4.0, 0.3];
-        let information = log_normal(&arguments).information(4.0);
+        let information = information_in_units_of_one(log_normal(&arguments), 4.0);
         let expected = continuous_information(&log_normal, &arguments, 4.0, 1.0, true);
         for (actual, expected) in information.iter().zip(&expected) {
             assert!(
@@ -762,6 +778,192 @@ fn fisher_information_of_continuous_models_is_the_variance_of_their_scores() {
                 "{information:?} {expected:?}"
             );
         }
+    }
+}
+
+#[test]
+fn a_scale_moves_the_units_and_leaves_the_scores_and_the_information() {
+    // Multiplying the value, the mean and the scale of a model by c = 2^k
+    // moves the unit of each argument with a scale by k and leaves the
+    // numbers, bit for bit. At 2^±600 the square of the scale is beyond the
+    // range of a number, where 1/s² would be 0 or infinite.
+    let (y, mean) = (2.7, 2.0);
+    for k in [-600, -1, 1, 600] {
+        let c = 2f64.powi(k);
+        let cases = [
+            (
+                Noise::Normal { sd: 1.5 },
+                Noise::Normal { sd: 1.5 * c },
+                vec![k, k],
+            ),
+            (
+                Noise::StudentT {
+                    df: 4.5,
+                    scale: 2.0,
+                },
+                Noise::StudentT {
+                    df: 4.5,
+                    scale: 2.0 * c,
+                },
+                vec![k, 0, k],
+            ),
+        ];
+        for (noise, scaled, moves) in cases {
+            let units: Vec<i32> = noise
+                .units(mean)
+                .iter()
+                .zip(&moves)
+                .map(|(unit, by)| unit + by)
+                .collect();
+            assert_eq!(scaled.units(mean * c), units, "{scaled:?}");
+            assert_eq!(
+                scaled.scaled_scores(y * c, mean * c, true),
+                noise.scaled_scores(y, mean, true)
+            );
+            assert_eq!(
+                scaled.scaled_information(mean * c, true),
+                noise.scaled_information(mean, true)
+            );
+        }
+        // A normal sum reads N(M, K sd²): each mean takes the unit of M.
+        let parts = [0.5, 1.5];
+        let scaled_parts = parts.map(|part| part * c);
+        let (noise, scaled) = (Noise::Normal { sd: 1.5 }, Noise::Normal { sd: 1.5 * c });
+        let units: Vec<i32> = noise
+            .sum_units(&parts)
+            .iter()
+            .map(|unit| unit + k)
+            .collect();
+        assert_eq!(scaled.sum_units(&scaled_parts), units);
+        assert_eq!(
+            scaled
+                .scaled_sum_scores(y * c, &scaled_parts, true)
+                .unwrap(),
+            noise.scaled_sum_scores(y, &parts, true).unwrap()
+        );
+        assert_eq!(
+            scaled.scaled_sum_information(&scaled_parts, true).unwrap(),
+            noise.scaled_sum_information(&parts, true).unwrap()
+        );
+        // The mean of a log-normal is its scale, and its sigma has none: the
+        // logarithms of the value and of the mean round the scores.
+        for center in [Center::Mean, Center::Median] {
+            let noise = Noise::LogNormal { sigma: 0.3, center };
+            let units = noise.units(mean);
+            assert_eq!(noise.units(mean * c), vec![units[0] + k, units[1]]);
+            assert_eq!(
+                noise.scaled_information(mean * c, true),
+                noise.scaled_information(mean, true)
+            );
+            let scores = noise.scaled_scores(y, mean, true);
+            for (scaled, score) in noise
+                .scaled_scores(y * c, mean * c, true)
+                .iter()
+                .zip(&scores)
+            {
+                assert!((scaled - score).abs() < 1e-12, "{scaled} {score}");
+            }
+        }
+    }
+}
+
+#[test]
+fn without_its_noise_arguments_a_term_reads_the_derivatives_of_its_means_only() {
+    // Those of the means are the same, and those of the noise arguments are
+    // 0. A sum of moments still reads the φ of its total, which moves with
+    // the means of its parts.
+    let negative_binomial = |sum| Noise::NegativeBinomial {
+        overdispersion: 0.5,
+        sum,
+    };
+    let center = Center::Mean;
+    let cases = [
+        (Noise::Normal { sd: 1.5 }, vec![2.0]),
+        (Noise::LogNormal { sigma: 0.3, center }, vec![2.0]),
+        (
+            Noise::StudentT {
+                df: 4.5,
+                scale: 2.0,
+            },
+            vec![2.0],
+        ),
+        (negative_binomial(None), vec![2.0]),
+        (Noise::Normal { sd: 1.5 }, vec![0.5, 1.5]),
+        (negative_binomial(Some(Sum::Moments)), vec![0.5, 1.5]),
+        (negative_binomial(Some(Sum::Exact)), vec![0.5, 1.5]),
+    ];
+    for (noise, parts) in cases {
+        let k = parts.len();
+        let scores = noise.scaled_sum_scores(3.0, &parts, true).unwrap();
+        let of_means: Vec<f64> = scores
+            .iter()
+            .enumerate()
+            .map(|(a, &score)| if a < k { score } else { 0.0 })
+            .collect();
+        assert_eq!(
+            noise.scaled_sum_scores(3.0, &parts, false).unwrap(),
+            of_means,
+            "{noise:?}"
+        );
+        let size = scores.len();
+        let of_means: Vec<f64> = noise
+            .scaled_sum_information(&parts, true)
+            .unwrap()
+            .iter()
+            .enumerate()
+            .map(|(i, &entry)| {
+                if i / size < k && i % size < k {
+                    entry
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        assert_eq!(
+            noise.scaled_sum_information(&parts, false).unwrap(),
+            of_means,
+            "{noise:?}"
+        );
+    }
+}
+
+#[test]
+fn a_term_reads_its_noise_arguments_when_a_parameter_sets_one() {
+    // A negative binomial whose φ is a number has the derivatives of its mean
+    // only; one whose φ is a parameter has those of φ too, and the same ones
+    // of its mean.
+    let data = observed(&[3.0, 5.0]);
+    let predictions = [2.0, 4.0];
+    let terms = |parameters: Vec<CalibrationParameter>, overdispersion, values: &[f64]| {
+        problem(
+            data.clone(),
+            parameters,
+            models(ObservationModel::NegativeBinomial {
+                overdispersion,
+                sum: None,
+            }),
+        )
+        .unwrap()
+        .term_derivatives(values, &predictions, &predictions)
+        .unwrap()
+    };
+    let fixed = terms(line_parameters(), Argument::Value(0.3), &[0.0, 0.0]);
+    let fitted = terms(
+        [line_parameters(), vec![noise("phi", 0.0, 5.0)]].concat(),
+        Argument::Parameter("phi".to_string()),
+        &[0.0, 0.0, 0.3],
+    );
+    for (fixed, fitted) in fixed.iter().zip(&fitted) {
+        assert_eq!(fixed.parameters, vec![None]);
+        assert_eq!(fixed.gradient[1], 0.0);
+        assert_eq!(fixed.curvature[1..], [0.0, 0.0, 0.0]);
+        assert!(fitted.parameters[0].is_some());
+        assert_ne!(fitted.gradient[1], 0.0);
+        assert!(fitted.curvature[3] > 0.0);
+        assert_eq!(
+            (fixed.gradient[0], fixed.curvature[0]),
+            (fitted.gradient[0], fitted.curvature[0])
+        );
     }
 }
 
@@ -778,20 +980,22 @@ fn differenced(f: impl Fn(&[f64]) -> f64, at: &[f64], index: usize) -> f64 {
 
 /// Each term's gradient with respect to its mean equals the difference of
 /// the discrepancy in that prediction, and the gradients of the noise
-/// arguments sum to the difference in their parameter.
+/// arguments sum to the difference in their parameter, once read with units
+/// of 1.
 fn assert_scores(problem: &CalibrationProblem<LineEngine>, values: &[f64], predictions: &[f64]) {
     let discrepancy = problem.discrepancy();
     // Every observation has one part, whose mean is its prediction.
     let terms = problem
         .term_derivatives(values, predictions, predictions)
         .unwrap();
+    let gradient = |term: &TermDerivatives, a: usize| libm::ldexp(term.gradient[a], -term.units[a]);
     for (i, term) in terms.iter().enumerate() {
         let expected = differenced(
             |p| discrepancy.of_run(values, p, p).unwrap(),
             predictions,
             i,
         );
-        close_to(term.gradient[0], expected, 1e-6);
+        close_to(gradient(term, 0), expected, 1e-6);
     }
     for j in 0..values.len() {
         let summed: f64 = terms
@@ -799,9 +1003,9 @@ fn assert_scores(problem: &CalibrationProblem<LineEngine>, values: &[f64], predi
             .flat_map(|term| {
                 term.parameters
                     .iter()
-                    .zip(&term.gradient[1..])
-                    .filter(move |(parameter, _)| **parameter == Some(j))
-                    .map(|(_, gradient)| *gradient)
+                    .enumerate()
+                    .filter(move |(_, parameter)| **parameter == Some(j))
+                    .map(|(k, _)| gradient(term, 1 + k))
             })
             .sum();
         let expected = differenced(
@@ -991,19 +1195,27 @@ fn sums_of_parts_of_mean_zero_have_the_limit_of_their_scores() {
     // Read as its total, a Poisson sum of parts of mean 0 has the score −1
     // of each part, as one part has.
     assert_eq!(
-        Noise::Poisson.sum_scores(0.0, &[0.0, 0.0]).unwrap(),
+        Noise::Poisson
+            .scaled_sum_scores(0.0, &[0.0, 0.0], true)
+            .unwrap(),
         vec![-1.0, -1.0]
     );
-    assert_eq!(Noise::Poisson.sum_scores(0.0, &[0.0]).unwrap(), vec![-1.0]);
+    assert_eq!(
+        Noise::Poisson.scaled_sum_scores(0.0, &[0.0], true).unwrap(),
+        vec![-1.0]
+    );
     // The moments of a negative binomial with no mean read the exact sum:
     // −1 for each part and 0 for φ, as one part has.
     let noise = Noise::NegativeBinomial {
         overdispersion: 0.7,
         sum: Some(Sum::Moments),
     };
-    assert_eq!(noise.sum_scores(0.0, &[0.0]).unwrap(), vec![-1.0, 0.0]);
     assert_eq!(
-        noise.sum_scores(0.0, &[0.0, 0.0]).unwrap(),
+        noise.scaled_sum_scores(0.0, &[0.0], true).unwrap(),
+        vec![-1.0, 0.0]
+    );
+    assert_eq!(
+        noise.scaled_sum_scores(0.0, &[0.0, 0.0], true).unwrap(),
         vec![-1.0, -1.0, 0.0]
     );
 }
