@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `observed_keywords={...}` of `plot.series`, `plot.cumulative` and
+  `plot.observations` (of `SimulationResults`, `SimulationReplicates` and
+  `Predictive`) and of `plot_compared`, with both kinds of panels: passed to
+  `Axes.scatter` of the observed points, each in place of the default of its
+  name (red, `s=30`, `alpha=0.7`, above the model), such as `{"s": 18}`. The
+  label of the points stays that of commol: `label` raises `ValueError`, as
+  does `observed_keywords` on a figure with no observed points.
+  `band_keywords={...}` now also styles the band of the model in
+  `plot.series` of replicates and of a predictive, in `plot.cumulative` of a
+  predictive and in `plot_compared(panels="series")`, with or without
+  `window`, where each band keeps the color of its key; the prediction
+  intervals keep their style. Without them, the figures draw as before. See
+  [Plotting](../guide/simulations.md#plotting).
 - `window_style="points"` of `plot.observations` (of `SimulationResults`,
   `SimulationReplicates` and `Predictive`) and of
   `plot_compared(panels="observations")`: a value with a window is a point at

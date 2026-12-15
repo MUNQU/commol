@@ -526,6 +526,8 @@ results.plot.series(
 | `observed_data` | `None` | [`ObservedDataPoint`](calibration-observations.md)s to draw on the panel of their `label`, at their positions (a differential model may observe between integers). When the observations of a series share one sum of outputs, one factor, one `scale` and one `background` and have no window, the model line covers every position of the results. Otherwise the line joins the model value of each observation at its position, read through its own outputs, `window`, `scale`, factor and `background` as the loss reads it (`ValueError` when the results have no value at a position or a window start). A predictive reads each draw through the same operator. |
 | `calibration_result` | `None` | Runs and replicates only. A [`CalibrationResult`](calibration.md#results) gives the values of the [factors](calibration-observations.md#partial-observations-factors) that multiply the model; without it, each factor counts as 1, with one warning for each factor. The `scale` and the `background` of each observation apply in both cases. A predictive reads the factors of each draw. |
 | `confidence_level` | `0.95` | Replicates and predictives only. The level of the band. |
+| `band_keywords` | `None` | Every figure with a band of the model: `plot.series` of replicates and of a predictive, `plot.cumulative` of a predictive, `plot.observations` of both and `plot_compared`. Set on the band after it is drawn, such as `{"alpha": 0.15, "linewidth": 0}`. The prediction intervals keep their style: they are another band, with their own legend. |
+| `observed_keywords` | `None` | Every figure with observed points. Passed to `Axes.scatter` of the points, each in place of the default of its name (`color="red"`, `s=30`, `alpha=0.7`, `zorder=5`, above the model), such as `{"s": 18}`. `label` raises `ValueError`, since the legend names the points, and so does a figure with no observed points. |
 | `prediction_intervals` | `None` | `plot.series` only. The `PredictionIntervals` of a [conformal method](uncertainty/conformal.md): the panel of each of their series, by label, shows the band from `lower` to `upper` and the point prediction, dashed. An unbounded interval is left out of the band. |
 | `axes` | `None` | A `Figure` of commol to draw on ([several results on one figure](#several-results-on-one-figure)). |
 | `config` | `PlotConfig()` | Figure size, dpi, layout and matplotlib style. |
@@ -558,6 +560,21 @@ observed = [
     ObservedDataPoint(at=20, output="B", value=78.5),
 ]
 results.plot.series(output_file="with_data.png", observed_data=observed)
+```
+
+A figure for a page sets the style of each artist in the call: the line with
+the other keyword arguments, the band with `band_keywords` and the observed
+points with `observed_keywords`.
+
+```python
+styled = replicates.plot.series(
+    series=["B"],
+    observed_data=observed,
+    band_keywords={"alpha": 0.15, "linewidth": 0},
+    observed_keywords={"s": 18, "color": "black"},
+    linewidth=1,
+)
+print(styled.axes[0].collections[-1].get_sizes())  # [18]
 ```
 
 ### A panel of a sum
@@ -644,11 +661,13 @@ results.plot.series(series=["B"], axes=figure)  # the run along the whole axis
 | A value with a window | A total over `(at - window, at]`. With `window_style="steps"`, the default: a step over its window, with a marker at `at`. With `window_style="points"`: a marker at `at`, the end of its window, which the legend shows for the model. Each point has its own window. |
 | A value with no window | A marker at `at`, in both styles. A dotted line joins these markers only as a guide. |
 | The band of replicates or of a predictive | With `"steps"`: a rectangle over the window of each value with a window, and a band filled between the values with no window. With `"points"`: one area filled through the lower and upper values at the `at` of every observation of the panel, in order, with no break at a gap between windows. Its legend says that it is a band of the model, with no observation noise, not a prediction interval. |
-| The observed values | Red points. |
+| The observed values | Red points above the model, or the style of `observed_keywords`. |
 
 `window_style="points"` draws a total as a point at the end of its window, as
 `plot_compared(..., window=w)` draws the gains along the axis; the unit of the
-y axis says that a value is a total. `band_keywords` style the band:
+y axis says that a value is a total. `band_keywords` style the band, and
+`observed_keywords` the observed points, here smaller, around the points of
+the model:
 
 ```python
 totals = [
@@ -656,7 +675,11 @@ totals = [
     for at, value in [(7, 450.0), (14, 260.0), (21, 130.0), (35, 40.0)]
 ]
 points = replicates.plot.observations(
-    totals, window_style="points", markersize=4, band_keywords={"alpha": 0.15}
+    totals,
+    window_style="points",
+    markersize=3,
+    band_keywords={"alpha": 0.15},
+    observed_keywords={"s": 18},
 )
 print(len(points.axes[0].patches))  # 0: no rectangle, one filled area
 ```
@@ -669,8 +692,8 @@ print(len(points.axes[0].patches))  # 0: no rectangle, one filled area
 
 `calibration_result`, for runs and replicates, gives the values of the
 factors. The other arguments (`output_file`, `config`, `show_legend`,
-`x_label`, `tick_every`, `position_label`, `confidence_level`, `axes`) are
-those of `plot.series`. The other keyword arguments go to `Axes.plot` for the
+`x_label`, `tick_every`, `position_label`, `confidence_level`, `axes`,
+`observed_keywords`) are those of `plot.series`. The other keyword arguments go to `Axes.plot` for the
 steps (`"steps"`) or the markers (`"points"`) and the guide of the model.
 `band_keywords`, for replicates and a predictive, go to the band: to each
 rectangle of `Axes.bar` and to `Axes.fill_between`. A label that names a series, such as `B`,
@@ -725,8 +748,10 @@ panel. Every result has the outputs of the first; otherwise `plot_compared`
 raises `ValueError` that names the key of the result and the outputs that
 differ. `axes=` draws on the panels of an earlier figure, and `series`,
 `config`, `show_legend`, `x_label`, `tick_every`, `position_label`,
-`output_file` and other keyword arguments (for `Axes.plot`, on every line)
-work as in `plot.series`.
+`output_file`, `observed_keywords` and other keyword arguments (for
+`Axes.plot`, on every line) work as in `plot.series`. `band_keywords` style
+the band of each replicates and predictive, with or without `window`, and
+each band keeps the color of its key.
 
 ```python
 weekly = plot_compared({"k1 = 0.3": results, "k1 = 0.5": faster}, series=["cum_ab"], window=7)
@@ -750,8 +775,7 @@ print([ax.get_label() for ax in checked.axes if ax.get_visible()])  # ['cum_ab',
 
 With `panels="observations"`, `series` and `window` raise `ValueError`: the
 labels of `observed_data` set the panels, and each observation sets its own
-window. With `panels="series"`, `band_keywords` raises `ValueError`, and
-`window_style` is not read. An empty `observed_data`, or a result with no value at the position of
+window. With `panels="series"`, `window_style` is not read. An empty `observed_data`, or a result with no value at the position of
 an observation or at the start of its window, also raises `ValueError`.
 `plot_compared` takes no `calibration_result`: a run or replicates read an
 observation with a factor as if the factor were 1, and log one warning for
