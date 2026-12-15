@@ -132,11 +132,16 @@ mod tests {
 
     #[test]
     fn particles_with_no_spread_have_no_step() {
-        let mut walk = RandomWalk::new();
-        let error = walk
-            .adapt(&[(0.0, 1.0)], &[vec![0.5], vec![0.5]], &[0.5, 0.5])
-            .unwrap_err();
-        assert!(error.contains("no spread in parameter 0"), "{error}");
+        // Ten particles at 0.3, whose weighted mean on the unbounded scale
+        // rounds.
+        for (value, count) in [(0.5, 2), (0.3, 10)] {
+            let particles = vec![vec![value]; count];
+            let weights = vec![1.0 / count as f64; count];
+            let error = RandomWalk::new()
+                .adapt(&[(0.0, 1.0)], &particles, &weights)
+                .unwrap_err();
+            assert!(error.contains("no spread in parameter 0"), "{error}");
+        }
     }
 
     #[test]

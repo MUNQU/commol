@@ -22,6 +22,8 @@
 //!   portmanteau statistic with missing data. *Statistics & Probability
 //!   Letters*, 13(5), 391–396.
 
+use crate::statistics;
+
 /// The values a series needs for its integrated time.
 pub const TIME_VALUES: usize = 4;
 
@@ -41,16 +43,15 @@ pub const TOO_SHORT: &str = "it has fewer than 4 values";
 /// Why a constant series has no autocorrelation and no integrated time.
 pub const CONSTANT: &str = "its values are constant";
 
-/// `series` minus the mean of its values; a gap stays a gap.
+/// `series` minus the mean of its values, by [`statistics::centred`] with
+/// equal weights, so a series of one value is exactly 0; a gap stays a gap.
 pub fn centered(series: &[Option<f64>]) -> Vec<Option<f64>> {
-    let (sum, count) = series
+    let values: Vec<f64> = series.iter().flatten().copied().collect();
+    let mut deviations = statistics::centred(&values, &vec![1.0; values.len()]).into_iter();
+    series
         .iter()
-        .flatten()
-        .fold((0.0, 0usize), |(sum, count), value| {
-            (sum + value, count + 1)
-        });
-    let mean = if count > 0 { sum / count as f64 } else { 0.0 };
-    series.iter().map(|value| value.map(|v| v - mean)).collect()
+        .map(|value| value.and_then(|_| deviations.next()))
+        .collect()
 }
 
 /// The pairs of values of `series` that are `lag` points apart, as
@@ -297,6 +298,18 @@ mod tests {
             initial_monotone_time(&some(&[0.0, 0.0, 0.0, 0.0])),
             Err(CONSTANT)
         );
+    }
+
+    #[test]
+    fn a_series_of_one_value_centers_to_zero() {
+        // The mean of ten values of 0.1 rounds; a gap stays a gap.
+        let mut series = some(&[0.1; 10]);
+        series[3] = None;
+        let centered = centered(&series);
+
+        assert!(centered.iter().flatten().all(|&e| e == 0.0));
+        assert_eq!(centered[3], None);
+        assert_eq!(initial_monotone_time(&centered), Err(CONSTANT));
     }
 
     #[test]

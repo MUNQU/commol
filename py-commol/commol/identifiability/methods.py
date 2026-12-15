@@ -177,7 +177,8 @@ class SampleIdentifiability(
     ValueError
         When the analysis runs, if `log_parameters` names a parameter the
         sample does not hold, one with a lower bound below 0, or one with a
-        draw at 0.
+        draw at 0; or if the weighted variance of a parameter overflows, as
+        with draws that spread by more than about 1e154.
     """
 
     _runner = staticmethod(run_sample_identifiability)

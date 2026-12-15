@@ -24,6 +24,7 @@ mod marginal;
 use commol_calibration::first_infinite_bound;
 use commol_random::sample::exponential;
 use commol_random::{Generator, Stream};
+use commol_statistics::statistics;
 use nalgebra::{DMatrix, SymmetricEigen};
 
 use self::marginal::Density;
@@ -136,8 +137,9 @@ pub struct SampleIdentifiability {
     /// near 0 when the sample spreads as the reference, near 1 when it sits
     /// on one value.
     pub contraction: Vec<f64>,
-    /// The weighted correlation matrix, on the scale of each parameter; None
-    /// with a parameter whose weighted variance is 0, which has none.
+    /// The weighted correlation matrix, on the scale of each parameter, in
+    /// [-1, 1] and the same, to rounding, in any units of each parameter;
+    /// None with a parameter whose weighted variance is 0, which has none.
     pub correlation: Vec<Vec<Option<f64>>>,
     /// The pairs `(j, k, r)`, `j < k`, whose absolute correlation `r` is
     /// above the threshold.
@@ -204,7 +206,8 @@ pub struct SampleIdentifiability {
 /// reference is the bounds and a bound is not finite, the priors do not fit
 /// the sample's parameters and bounds, or `log_parameters` names a parameter
 /// that the sample does not hold, one with a lower bound below 0, or one
-/// with a draw at 0.
+/// with a draw at 0; or when the weighted variance of a parameter is not
+/// finite, which its draws give with a spread of more than about 1e154.
 pub fn sample_identifiability(
     sample: &ParameterSample,
     settings: &SampleIdentifiabilitySettings,
@@ -242,6 +245,14 @@ pub fn sample_identifiability(
         })
         .collect();
     let covariance = scaled_covariance(&columns, weights);
+    if let Some(j) = (0..p).find(|&j| !covariance[j][j].is_finite()) {
+        return Err(MethodError::Invalid(format!(
+            "The weighted variance of parameter '{}' is {}: its draws spread by more than \
+             about 1e154, whose square overflows. Give the parameter in smaller units",
+            distinct.names()[j],
+            covariance[j][j]
+        )));
+    }
     let deviations: Vec<f64> = references
         .iter()
         .zip(&logs)
@@ -258,16 +269,7 @@ pub fn sample_identifiability(
         .map(|j| 1.0 - covariance[j][j] / (deviations[j] * deviations[j]))
         .collect();
     let spreads: Vec<bool> = (0..p).map(|j| covariance[j][j] != 0.0).collect();
-    let correlation: Vec<Vec<Option<f64>>> = (0..p)
-        .map(|j| {
-            (0..p)
-                .map(|k| {
-                    (spreads[j] && spreads[k])
-                        .then(|| covariance[j][k] / (covariance[j][j] * covariance[k][k]).sqrt())
-                })
-                .collect()
-        })
-        .collect();
+    let correlation = statistics::correlation(&covariance);
     let mut correlated_pairs = Vec::new();
     for (j, row) in correlation.iter().enumerate() {
         for (k, &r) in row.iter().enumerate().skip(j + 1) {
@@ -452,25 +454,13 @@ fn references(
 /// the draws put their weights on: `Σ wᵢ (xᵢ − x̄)(yᵢ − ȳ)` for weights that
 /// sum to 1. It is the same for a sample and its distinct draws, never above
 /// the largest variance on the bounds, and exactly 0 for a column of one
-/// value, whatever its weights: a column is centred by its value in the draw
-/// of largest weight (the last of those that tie, in the order of the rows)
-/// and then by the mean of what is left. That draw is one the covariance
-/// reads, so an outlier of negligible weight takes no digit from the others.
-/// Each column is centred once, so each entry is one pass over the rows.
+/// value, whatever its weights ([`statistics::centred`]). Each column is
+/// centred once, so each entry is one pass over the rows.
 fn scaled_covariance(columns: &[Vec<f64>], weights: &[f64]) -> Vec<Vec<f64>> {
     let total: f64 = weights.iter().sum();
-    let (heaviest, _) = weights
-        .iter()
-        .enumerate()
-        .max_by(|a, b| a.1.total_cmp(b.1))
-        .expect("a sample has a draw");
     let centred: Vec<Vec<f64>> = columns
         .iter()
-        .map(|column| {
-            let shifted: Vec<f64> = column.iter().map(|x| x - column[heaviest]).collect();
-            let mean = shifted.iter().zip(weights).map(|(x, w)| w * x).sum::<f64>() / total;
-            shifted.iter().map(|x| x - mean).collect()
-        })
+        .map(|column| statistics::centred(column, weights))
         .collect();
     let p = columns.len();
     let mut matrix = vec![vec![0.0; p]; p];

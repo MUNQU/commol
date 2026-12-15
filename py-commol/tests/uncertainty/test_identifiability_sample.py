@@ -433,6 +433,82 @@ def test_a_constant_parameter_of_a_weighted_sample_has_its_reason_and_warning(
     )
 
 
+def test_the_correlation_does_not_depend_on_the_units(calibrator: Calibrator) -> None:
+    # A perfect ridge, k1 + k2 = 0.3, in any units: the product of the
+    # variances of 1e-85 underflows, and that of 1e80 overflows.
+    spread = [0.25 + 0.01 * math.sin(7.3 * i) for i in range(100)]
+    sections = {
+        scale: _section(
+            calibrator,
+            ParameterSample.equally_weighted(
+                ["k1", "k2"],
+                [(0.0, scale), (0.0, scale)],
+                [[scale * x, scale * (0.3 - x)] for x in spread],
+                GIVEN,
+            ),
+        )
+        for scale in (1.0, 1e-85, 1e80)
+    }
+    ridge = sections[1.0].correlation["k1"]["k2"]
+    assert ridge == pytest.approx(-1.0)
+    for section in sections.values():
+        assert section.correlation["k1"] == {
+            "k1": 1.0,
+            "k2": pytest.approx(ridge, rel=1e-12),
+        }
+        assert [(p.first, p.second) for p in section.correlated_pairs] == [("k1", "k2")]
+
+    # In units of 1e160 the weighted variances themselves overflow.
+    huge = ParameterSample.equally_weighted(
+        ["k1", "k2"],
+        [(0.0, 1e160), (0.0, 1e160)],
+        [[1e160 * x, 1e160 * (0.3 - x)] for x in spread],
+        GIVEN,
+    )
+    with pytest.raises(ValueError, match="weighted variance of parameter 'k1' is inf"):
+        _section(calibrator, huge)
+
+    # A ridge in draws of a tiny weight: the weighted variances are as small
+    # as the weight, about 1e-168, and their product underflows.
+    rows = [[0.1, 0.2]] * 50 + [[0.1 + 0.01 * i, 0.2 - 0.01 * i] for i in range(1, 9)]
+    tiny = _section(
+        calibrator,
+        ParameterSample(
+            names=["k1", "k2"],
+            bounds=BOUNDS,
+            values=rows,
+            log_weights=[0.0] * 50 + [-380.0] * 8,
+            method=GIVEN,
+        ),
+    )
+    assert tiny.correlation["k1"] == {"k1": 1.0, "k2": pytest.approx(-1.0)}
+
+    # k2 differs in one draw of a tiny weight ε, where k1 is 0.45: their
+    # correlation is 0.2·√(ε/50)/sd(k1). The variance of k2 goes from about
+    # 2e-160 to below the smallest normal number (2.2e-308), where it has
+    # few digits.
+    k1 = [0.5 * (i + 0.5) / 50 for i in range(50)]
+    sd = math.sqrt(sum((k - 0.25) ** 2 for k in k1) / 50)
+    for log_weight in (-360.0, -380.0, -500.0, -700.0, -737.0):
+        section = _section(
+            calibrator,
+            ParameterSample(
+                names=["k1", "k2"],
+                bounds=BOUNDS,
+                values=[[k, 0.1] for k in k1] + [[0.45, 0.25]],
+                log_weights=[0.0] * 50 + [log_weight],
+                method=GIVEN,
+            ),
+        )
+        r = section.correlation["k2"]["k1"]
+        assert section.correlation["k2"]["k2"] == 1.0, log_weight
+        assert r is not None and -1.0 <= r <= 1.0, (log_weight, r)
+        assert section.correlation["k1"]["k2"] == r
+        if log_weight > -737.0:
+            expected = 0.2 * math.sqrt(math.exp(log_weight) / 50) / sd
+            assert r == pytest.approx(expected, rel=1e-6), log_weight
+
+
 def test_a_sample_of_one_distinct_draw_warns_of_its_size_alone(
     calibrator: Calibrator,
 ) -> None:

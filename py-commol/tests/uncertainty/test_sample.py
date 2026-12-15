@@ -108,6 +108,68 @@ class TestStatistics:
         # Midpoints 1/4, 5/8 and 7/8 of k1 = 1, 2, 4.
         assert sample.quantiles([0.5])["k1"] == pytest.approx([1 + 0.25 / 0.375])
 
+    @pytest.mark.parametrize("draws", [10, 50, 100])
+    def test_the_matrices_are_symmetric_and_the_correlation_within_one(
+        self, draws: int
+    ) -> None:
+        # k2 is a copy of k1 and k3 = 1 − k1: correlations of ±1, which the
+        # rounding of each entry can pass. k4 never moves, at 0.1, whose
+        # weighted mean rounds in 10 and 50 draws.
+        spread = [0.5 + 0.1 * math.sin(3.0 * i) for i in range(draws)]
+        sample = ParameterSample.equally_weighted(
+            ["k1", "k2", "k3", "k4"],
+            [(0.0, 1.0)] * 4,
+            [[x, x, 1.0 - x, 0.1] for x in spread],
+            METHOD,
+        )
+
+        covariance = sample.covariance()
+        correlation = sample.correlation()
+
+        assert covariance == [list(column) for column in zip(*covariance)]
+        moving = [row[:3] for row in correlation[:3]]
+        assert moving == [list(column) for column in zip(*moving)]
+        for j in range(3):
+            assert moving[j][j] == 1.0
+            assert all(-1.0 <= r <= 1.0 for r in moving[j])
+        assert moving[0][2] == pytest.approx(-1.0)
+        assert covariance[3] == [0.0] * 4
+        constant = correlation[3] + [row[3] for row in correlation]
+        assert all(math.isnan(r) for r in constant)
+
+    def test_an_outlier_overflows_no_entry_of_the_covariance(self) -> None:
+        # One of 1000 draws at 2e154, whose square overflows: its variance is
+        # 2e154² / 1000. With a log weight of -inf a draw changes nothing.
+        outlier = ParameterSample.equally_weighted(
+            ["k1"], [(0.0, 1e155)], [[0.0]] * 999 + [[2e154]], METHOD
+        )
+        spread = [[0.5 + 0.1 * math.sin(3.0 * i), 0.2] for i in range(50)]
+        weighted = ParameterSample(
+            names=["k1", "k2"],
+            bounds=[(0.0, 1e155)] * 2,
+            values=[*spread, [2e154, 2e154]],
+            log_weights=[0.0] * 50 + [float("-inf")],
+            method=METHOD,
+        )
+
+        assert outlier.covariance()[0][0] == pytest.approx(4e305, rel=1e-12)
+        assert outlier.correlation() == [[1.0]]
+        alone = ParameterSample.equally_weighted(
+            ["k1", "k2"], [(0.0, 1e155)] * 2, spread, METHOD
+        )
+        assert weighted.covariance() == alone.covariance()
+
+    def test_a_variance_that_overflows_has_no_correlation(self) -> None:
+        sample = ParameterSample.equally_weighted(
+            ["k1", "k2"],
+            [(0.0, 1e160)] * 2,
+            [[1e160 * x, 1e160 * (1.0 - x)] for x in (0.4, 0.5, 0.6)],
+            METHOD,
+        )
+
+        assert sample.covariance()[0][0] == math.inf
+        assert all(math.isnan(r) for row in sample.correlation() for r in row)
+
     def test_the_effective_size_is_a_property(self) -> None:
         sample = _sample([math.log(w) for w in [0.5, 0.25, 0.25]])
 
@@ -152,6 +214,20 @@ class TestStatistics:
             name="resample",
             settings={"of": METHOD.name, "count": 4000, "seed": 1},
         )
+
+
+@pytest.mark.parametrize("value", [0.5, 0.1, 0.3])
+def test_the_correlation_of_a_constant_is_nan(value: float) -> None:
+    # A constant beside a parameter that varies, with unequal weights, and two
+    # constants: the weighted mean of 0.1 or 0.3 rounds.
+    beside = _sample(
+        [-0.01 * i for i in range(10)], [[value, 0.1 + 0.01 * i] for i in range(10)]
+    ).correlation()
+    alone = _sample([0.0] * 50, [[value, value]] * 50).correlation()
+
+    assert all(math.isnan(r) for r in [*beside[0], beside[1][0]])
+    assert beside[1][1] == 1.0
+    assert all(math.isnan(r) for row in alone for r in row)
 
 
 def _k1_problem() -> CalibrationProblem:

@@ -303,7 +303,7 @@ distinct draws (`effective_size`).
 | Field | Meaning | Read it against the reference |
 |---|---|---|
 | `contraction` | `1 − Var(sample) / Var(reference)`, with the variance of the weighted draws | Near 0: the sample spreads as the reference, the data add nothing. Near 1: it sits on one value. Below 0: it spreads more than the reference |
-| `correlation`, `correlated_pairs` | The weighted correlations, `None` with a parameter whose weighted variance is 0 (constant in every draw, or a sample of one distinct draw), and the pairs above `correlation_threshold` | A pair that moves together is fitted only together |
+| `correlation`, `correlated_pairs` | The weighted correlations, in [-1, 1] and the same, to rounding, in any units of the parameters, `None` with a parameter whose weighted variance is 0 (constant in every draw, or a sample of one distinct draw), and the pairs above `correlation_threshold` | A pair that moves together is fitted only together |
 | `modes` | The modes of each marginal, in parameter units | Two modes are two sets of values that fit |
 | `mass_below`, `mass_above` | The weight of the draws where the distribution function of the reference is below `ε`, and above `1 − ε` | A sample of its reference has `ε` at each side; more says the sample leans to that side |
 | `at_bound` | The sides whose finite bound sets that side of the marginal | See below |
@@ -319,7 +319,10 @@ hidden ridges corrects the contraction of each direction by a Bayesian
 bootstrap whose weights are drawn from the seed of the calibrator
 (`Calibrator.seed`), so `problem.seed` repeats it.
 `"prior"` without `priors`, or `"bounds"` with them, raises a `ValueError`:
-the engine never measures against a reference you did not choose.
+the engine never measures against a reference you did not choose. A
+parameter whose draws spread by more than about `1e154` has a weighted
+variance that overflows, and raises a `ValueError`: give it in smaller
+units.
 
 ```python
 from commol.distributions import Priors, Uniform

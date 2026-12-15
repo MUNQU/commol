@@ -929,6 +929,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from JSON, a `ValueError`; before, the band was `[-inf, inf]`, NaN or of
   width 0 with no message. See
   [Laplace approximation and the delta method](../guide/uncertainty/local.md#laplace-approximation-and-the-delta-method).
+- `SampleIdentifiability` gives each correlation in [-1, 1], the same, to
+  rounding, in any units of the parameters: it divides a covariance by the
+  product of the two standard deviations, and clamps the rounding past ±1.
+  Before, it divided by `√(Var_j · Var_k)`, a product that overflowed or
+  underflowed when the variances did not. A perfect ridge with values of
+  1e80 had a correlation of 0 and both parameters read `determined`; with
+  values of 1e-85, or in draws of log weight about −380, the correlation was
+  ±inf. In one example, a parameter at 0.1 in 50 draws and at 0.25 in one
+  more, its diagonal left 1 when that draw had a log weight below about −347
+  (0.965 at −364), was `inf` from about −365 to −737, and its correlation
+  with another parameter was `NaN` from about −734; it now reads 1 and a
+  correlation in [-1, 1]. A parameter whose weighted variance overflows,
+  with draws that spread by more than about 1e154, raises a `ValueError`.
+  See [A sample](../guide/uncertainty/identifiability.md#a-sample).
+- A note of the curvature reads the scale of an entry as `√H_jj · √H_kk`.
+  Before, `√(H_jj · H_kk)` overflowed for a diagonal above about 1.3e154 in
+  the units of its step, which the Hessian of one model reaches with
+  observations of about 1e75 times their sd: an error of that diagonal above
+  1 % gave no note. Below about 2e-162 the product underflowed to 0, and any
+  error gave a note of more than 100%. See
+  [The curvature and the unbounded scale](../guide/uncertainty/local.md#the-curvature-and-the-unbounded-scale).
+- `ParameterSample.covariance()` is symmetric, and 0 for a parameter of one
+  value whatever the weights; `ParameterSample.correlation()` is symmetric,
+  in [-1, 1], with 1 on the diagonal of a parameter that spreads and NaN for
+  one that does not or whose variance overflows. Before, rounding gave
+  correlations such as `-1.0000000000000004` on one side of the diagonal and
+  `-1.0000000000000002` on the other, diagonals of `0.9999999999999998` or
+  `1.0000000000000002`, and a parameter of one value whose weighted mean
+  rounds (0.1 in 10 equal draws) had a variance of about 2e-33, a diagonal
+  of 1 and correlations of about 1e-15 in place of NaN. The weighted
+  covariance centres each series by its value at the draw of largest weight
+  before its mean, as `SampleIdentifiability` does, and the two correlations
+  are one function. Two methods that read it change with it. A conformal
+  method with `score="spread"` whose predictions at a point are all equal,
+  such as a fixed initial state at 0, raises the `ValueError` of a spread
+  that is not positive; before, in many samples such a point got a spread of
+  rounding, of order 1e-16 to 1e-14 of the value. An SMC method whose
+  particles hold one value of a parameter raises the `RuntimeError` of
+  particles with no spread; before, they often moved by steps of rounding
+  and stayed in place. The partial rank correlations of `PRCC` change in
+  their last digits. See
+  [The parameter sample](../guide/uncertainty/index.md#the-parameter-sample).
+- `series_dependence` and `residual_dependence` read a series of one value
+  as constant whatever the value: each series is centred by one of its
+  values before its mean. Before, a mean that rounds (0.1 in 10 values) left
+  deviations of about 1e-17, which the standardization took to the size of
+  the others: the series had autocorrelations of 1.0 and a `tau` of 19 in
+  place of the `tau_reason` "its values are constant". The correlation of
+  two series is None where one of them holds one value over the positions
+  they share; before, it was about 1e-17. See
+  [The statistics of a series](../guide/uncertainty/dependence.md#the-statistics-of-a-series).
 - The finite differences give a derivative of 0, with the rounding of its
   runs as its error, to an output that equals its value at the point in both
   runs of one side of a central difference: the output is flat there. A

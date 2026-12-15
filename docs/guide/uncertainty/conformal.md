@@ -131,7 +131,10 @@ choice: a small series does not borrow the errors of a large one, but it needs
   prediction (its weighted median) and the spread (its weighted standard
   deviation); without one, the run raises a `ValueError` before it fits.
   `JackknifePlus` and `EnbPI` take it from their own refits. `RollingConformal`
-  fits once per origin, so it rejects `"spread"`.
+  fits once per origin, so it rejects `"spread"`. A point where every
+  prediction is equal, such as a fixed initial state at 0, has a spread of
+  0, which the score cannot divide by: the run raises a `ValueError` that
+  names the point.
 - `calibration_data`, `origins`, `positions` and `stream` hold at least one
   item each: an empty list raises a `ValueError` that names the field.
 

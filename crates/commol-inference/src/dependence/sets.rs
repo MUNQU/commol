@@ -6,6 +6,7 @@ use commol_statistics::dependence::{
     Autocovariance, Portmanteau, Time, autocovariance, centered, initial_monotone_time,
     robust_portmanteau,
 };
+use commol_statistics::statistics;
 
 use super::grid::Layout;
 
@@ -60,23 +61,16 @@ pub(crate) fn pairs(layout: &Layout) -> Vec<(usize, usize)> {
     found
 }
 
-/// The Pearson correlation of the pairs `(x, y)`; None with fewer than two
-/// or with one side constant.
+/// The Pearson correlation of the pairs `(x, y)`, from their covariance
+/// with equal weights ([`statistics::correlation`]); None with fewer than
+/// two or with one side constant.
 fn correlation(pairs: &[(f64, f64)]) -> Option<f64> {
     if pairs.len() < 2 {
         return None;
     }
-    let n = pairs.len() as f64;
-    let (mx, my) = pairs
-        .iter()
-        .fold((0.0, 0.0), |(x, y), (a, b)| (x + a / n, y + b / n));
-    let (mut sxy, mut sxx, mut syy) = (0.0, 0.0, 0.0);
-    for (a, b) in pairs {
-        sxy += (a - mx) * (b - my);
-        sxx += (a - mx) * (a - mx);
-        syy += (b - my) * (b - my);
-    }
-    (sxx > 0.0 && syy > 0.0).then(|| sxy / libm::sqrt(sxx * syy))
+    let (x, y): (Vec<f64>, Vec<f64>) = pairs.iter().copied().unzip();
+    let covariance = statistics::covariance_matrix(&[x, y], &vec![1.0; pairs.len()]);
+    statistics::correlation(&covariance)[0][1]
 }
 
 /// The statistics of `values`, one per observation, on the series of

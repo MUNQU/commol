@@ -406,8 +406,9 @@ class SampleSection(_FrozenResult):
         on a value, and 1 for a parameter constant in every draw, which the
         sample did not explore.
     correlation : dict[str, dict[str, float | None]]
-        The weighted correlation matrix, on the scale of each parameter; None
-        with a parameter whose weighted variance is 0, which has no
+        The weighted correlation matrix, on the scale of each parameter, in
+        [-1, 1] and the same, to rounding, in any units of each parameter;
+        None with a parameter whose weighted variance is 0, which has no
         correlation: one constant in every draw, or any of a sample of one
         distinct draw.
     correlated_pairs : list[CorrelatedPair]
