@@ -9,7 +9,7 @@ matplotlib is imported when a figure is drawn. The accessor is also what
 """
 
 from collections.abc import Callable, Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from commol.plotting.panels import Band, ObservationPanel, Panel, PanelOutputs, Trace
 from commol.uncertainty.panels import (
@@ -215,6 +215,8 @@ class PredictivePlot:
         x_label: str = "Step",
         confidence_level: float = 0.95,
         axes: "Figure | None" = None,
+        window_style: Literal["steps", "points"] = "steps",
+        band_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -227,10 +229,12 @@ class PredictivePlot:
         sum of its outputs, its window, its scale, the draw's value of its
         factor and its background), the values the loss compares. A value with
         a window is drawn as a step over its window with a marker at ``at``,
-        and its band as a rectangle over the same window; a value with no
-        window is a marker, joined only as a guide. The band is a band of the
-        model, with no observation noise, not a prediction interval, and its
-        legend says so.
+        and its band as a rectangle over the same window; with
+        ``window_style="points"``, as a marker at ``at``, and the band of
+        every value is one area filled through the values at their ``at``.
+        A value with no window is a marker, joined only as a guide. The band
+        is a band of the model, with no observation noise, not a prediction
+        interval, and its legend says so.
 
         Parameters
         ----------
@@ -253,8 +257,16 @@ class PredictivePlot:
             The level of the band, strictly between 0 and 1.
         axes : Figure | None
             A figure of commol to draw on, as in `ResultsPlot.observations`.
+        window_style : Literal["steps", "points"]
+            How a value with a window is drawn, as in
+            `ResultsPlot.observations`. With ``"points"``, the band is one
+            area through the values at their ``at``, with no rectangle.
+        band_keywords : dict[str, str | int | float | bool | None] | None
+            Passed to the band: to each rectangle of ``Axes.bar`` and to
+            ``Axes.fill_between``, such as ``{"alpha": 0.15}``.
         **kwargs : str | int | float | bool | None
-            Passed to ``Axes.plot`` for the steps and the guide of the median.
+            Passed to ``Axes.plot`` for the steps (with ``"steps"``) or the
+            markers (with ``"points"``) and the guide of the median.
 
         Returns
         -------
@@ -265,8 +277,9 @@ class PredictivePlot:
         ------
         ValueError
             If there are no observations, an observation names an unknown
-            output or factor, the confidence level is out of range, or
-            ``axes`` has no panel of a label.
+            output or factor, the confidence level is out of range,
+            ``axes`` has no panel of a label, or `window_style` is neither
+            ``"steps"`` nor ``"points"``.
         ImportError
             If matplotlib is not installed (``pip install 'commol[plot]'``).
         """
@@ -281,6 +294,8 @@ class PredictivePlot:
             x_label=x_label,
             confidence_level=confidence_level,
             axes=axes,
+            window_style=window_style,
+            band_keywords=band_keywords,
             **kwargs,
         )
 
@@ -392,6 +407,8 @@ def predictive_observations(
     x_label: str = "Step",
     confidence_level: float = 0.95,
     axes: "Figure | None" = None,
+    window_style: Literal["steps", "points"] = "steps",
+    band_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """The figure of `PredictivePlot.observations`."""
@@ -408,4 +425,6 @@ def predictive_observations(
         x_label,
         axes,
         kwargs,
+        window_style,
+        band_keywords,
     )

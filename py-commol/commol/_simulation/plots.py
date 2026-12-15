@@ -10,7 +10,7 @@ of replicates (`commol.plotting.panels.PanelSource`).
 """
 
 from collections.abc import Callable, Sequence
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from commol._simulation.panels import (
     cumulative_panels,
@@ -234,6 +234,7 @@ class ResultsPlot:
         tick_every: float | None = None,
         x_label: str = "Step",
         axes: "Figure | None" = None,
+        window_style: Literal["steps", "points"] = "steps",
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -244,9 +245,10 @@ class ResultsPlot:
         observation through its own operator (the sum of its outputs, its
         window, its scale, its factor and its background), as the loss reads
         it. A value with a window is a total over ``(at - window, at]``, drawn
-        as a step over its window with a marker at ``at``. A value with no
-        window is a marker, joined to the next only as a guide. The run along
-        the whole axis is `series`, on the same figure with ``axes=``.
+        as a step over its window with a marker at ``at``, or, with
+        ``window_style="points"``, as a marker at ``at`` alone. A value with
+        no window is a marker, joined to the next only as a guide. The run
+        along the whole axis is `series`, on the same figure with ``axes=``.
 
         Parameters
         ----------
@@ -273,9 +275,15 @@ class ResultsPlot:
         axes : Figure | None
             A figure of commol to draw on: each observed series is drawn on
             the `Axes` whose label is its label. If None, a new figure.
+        window_style : Literal["steps", "points"]
+            How a value with a window is drawn. ``"steps"``: a step over its
+            window, with a marker at ``at``. ``"points"``: a marker at
+            ``at``, the end of its window, which the legend shows for the
+            model.
         **kwargs : str | int | float | bool | None
-            Passed to ``Axes.plot`` for the steps and the guide of the model,
-            such as ``linewidth`` or ``alpha``.
+            Passed to ``Axes.plot`` for the steps (with ``"steps"``) or the
+            markers (with ``"points"``) and the guide of the model, such as
+            ``linewidth``, ``markersize`` or ``alpha``.
 
         Returns
         -------
@@ -286,8 +294,9 @@ class ResultsPlot:
         ------
         ValueError
             If there are no observations; the results have no value at the
-            position of an observation or at the start of its window; or
-            ``axes`` has no panel of a label.
+            position of an observation or at the start of its window;
+            ``axes`` has no panel of a label; or `window_style` is neither
+            ``"steps"`` nor ``"points"``.
         KeyError
             If an observation names an output the results do not have.
         ImportError
@@ -304,6 +313,7 @@ class ResultsPlot:
             tick_every=tick_every,
             x_label=x_label,
             axes=axes,
+            window_style=window_style,
             **kwargs,
         )
 
@@ -518,6 +528,8 @@ class ReplicatesPlot:
         x_label: str = "Step",
         confidence_level: float = 0.95,
         axes: "Figure | None" = None,
+        window_style: Literal["steps", "points"] = "steps",
+        band_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -528,8 +540,10 @@ class ReplicatesPlot:
         first, as `ResultsPlot.observations` reads a run, then the band takes
         the interval of `confidence_level` across them
         (`member_statistics`). A band over a window is a rectangle over that
-        window. The band is a band of the model, with no observation noise,
-        not a prediction interval, and its legend says so.
+        window, or, with ``window_style="points"``, the band of every value
+        is one area filled through the values at their ``at``. The band is a
+        band of the model, with no observation noise, not a prediction
+        interval, and its legend says so.
 
         Parameters
         ----------
@@ -554,8 +568,16 @@ class ReplicatesPlot:
             The level of the band, strictly between 0 and 1.
         axes : Figure | None
             A figure of commol to draw on, as in `ResultsPlot.observations`.
+        window_style : Literal["steps", "points"]
+            How a value with a window is drawn, as in
+            `ResultsPlot.observations`. With ``"points"``, the band is one
+            area through the values at their ``at``, with no rectangle.
+        band_keywords : dict[str, str | int | float | bool | None] | None
+            Passed to the band: to each rectangle of ``Axes.bar`` and to
+            ``Axes.fill_between``, such as ``{"alpha": 0.15}``.
         **kwargs : str | int | float | bool | None
-            Passed to ``Axes.plot`` for the steps and the guide of the mean.
+            Passed to ``Axes.plot`` for the steps (with ``"steps"``) or the
+            markers (with ``"points"``) and the guide of the mean.
 
         Returns
         -------
@@ -584,6 +606,8 @@ class ReplicatesPlot:
             x_label=x_label,
             confidence_level=confidence_level,
             axes=axes,
+            window_style=window_style,
+            band_keywords=band_keywords,
             **kwargs,
         )
 
@@ -751,6 +775,7 @@ def run_observations(
     tick_every: float | None = None,
     x_label: str = "Step",
     axes: "Figure | None" = None,
+    window_style: Literal["steps", "points"] = "steps",
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """The figure of `ResultsPlot.observations`."""
@@ -767,6 +792,8 @@ def run_observations(
         x_label,
         axes,
         kwargs,
+        window_style,
+        None,
     )
 
 
@@ -782,6 +809,8 @@ def replicates_observations(
     x_label: str = "Step",
     confidence_level: float = 0.95,
     axes: "Figure | None" = None,
+    window_style: Literal["steps", "points"] = "steps",
+    band_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """The figure of `ReplicatesPlot.observations`."""
@@ -800,4 +829,6 @@ def replicates_observations(
         x_label,
         axes,
         kwargs,
+        window_style,
+        band_keywords,
     )

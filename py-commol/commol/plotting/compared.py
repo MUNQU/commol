@@ -34,6 +34,8 @@ def plot_compared(
     tick_every: float | None = None,
     x_label: str = "Step",
     confidence_level: float = 0.95,
+    window_style: Literal["steps", "points"] = "steps",
+    band_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """
@@ -92,9 +94,19 @@ def plot_compared(
     confidence_level : float
         The level of the bands of replicates and predictives, strictly
         between 0 and 1.
+    window_style : Literal["steps", "points"]
+        How a value with a window is drawn, as in
+        ``ResultsPlot.observations``: a step over its window, or a marker at
+        ``at`` over one band filled through the values at their ``at``. Only
+        read with ``panels="observations"``; the lines of
+        ``panels="series"`` already join the ends of the windows.
+    band_keywords : dict[str, str | int | float | bool | None] | None
+        Passed to the band of each replicates and predictive, as in
+        ``ReplicatesPlot.observations``. Only with ``panels="observations"``.
     **kwargs : str | int | float | bool | None
         Passed to ``Axes.plot`` for the line of each result, such as
-        ``linewidth``.
+        ``linewidth``; with ``panels="observations"``, as in
+        ``ResultsPlot.observations``.
 
     Returns
     -------
@@ -110,10 +122,11 @@ def plot_compared(
         or accumulator id or of another sum, or sums an output twice;
         `window` is not positive; the confidence level is out of range;
         ``axes`` has no panel of a series; `panels` is neither ``"series"``
-        nor ``"observations"``; or, with ``panels="observations"``, `series`
-        or `window` is given, there are no observations, or a result has no
-        value at the position of an observation or at the start of its
-        window.
+        nor ``"observations"``; `window_style` is neither ``"steps"`` nor
+        ``"points"``; with ``panels="series"``, `band_keywords` is given; or,
+        with ``panels="observations"``, `series` or `window` is given, there
+        are no observations, or a result has no value at the position of an
+        observation or at the start of its window.
     KeyError
         If an entry of ``series``, or a series of a `SeriesSum`, is neither
         an output nor a bin or accumulator id of the model.
@@ -145,5 +158,7 @@ def plot_compared(
         tick_every=tick_every,
         x_label=x_label,
         confidence_level=confidence_level,
+        window_style=window_style,
+        band_keywords=band_keywords,
         **kwargs,
     )
