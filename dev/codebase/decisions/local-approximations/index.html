@@ -3159,6 +3159,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../finite-sensitivities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Finite sensitivities
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../sensitivity/" class="md-nav__link">
         
   
@@ -4446,7 +4474,9 @@ the scale by maximum likelihood (<code>SSE/n</code>, narrower than <code>SSE/(n 
 holds only data: <code>LocalResult.delta_band(calibrator, positions, confidence_level)</code>
 reads the problem from the calibrator it is given, through <code>CalibrationPort</code>
 (<code>_calibration/method.py</code>), so a result read back from JSON gives the same
-band, and the calibrator knows no method of <code>commol.local</code>.</p>
+band, and the calibrator knows no method of <code>commol.local</code>. The band refuses a
+derivative or a covariance that is not finite, and reads finite ones of any
+size (<a href="../finite-sensitivities/">finite sensitivities</a>).</p>
 <table>
 <thead>
 <tr>

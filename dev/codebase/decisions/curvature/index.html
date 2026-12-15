@@ -3159,6 +3159,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../finite-sensitivities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Finite sensitivities
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../sensitivity/" class="md-nav__link">
         
   
@@ -4311,8 +4339,8 @@ the rounding <code>e</code> of the runs (<code>run_rounding</code>) is at most t
 <p><strong>Guards:</strong> <code>crates/commol-inference/tests/test_local.rs::a_hessian_steps_where_its_objective_is_a_number</code>, <code>crates/commol-inference/tests/test_local.rs::a_hessian_that_cannot_step_says_that_the_curvature_is_too_large</code>, <code>crates/commol-inference/tests/test_local.rs::a_hessian_reads_no_step_within_the_rounding_of_its_parameter_or_its_runs</code>, <code>tests/uncertainty/test_hessian_steps.py::test_a_hessian_reads_a_curvature_whose_differences_would_overflow</code>, <code>tests/uncertainty/test_local.py::TestCurvature::test_a_curvature_that_overflows_on_the_unbounded_scale_says_so</code>, <code>tests/uncertainty/test_hessian_steps.py::test_a_hessian_refuses_a_step_that_the_rounding_of_the_runs_hides</code>.</p>
 <h2 id="the-curvature-refuses-a-prediction-or-a-derivative-that-is-not-finite">The curvature refuses a prediction or a derivative that is not finite<a class="headerlink" href="#the-curvature-refuses-a-prediction-or-a-derivative-that-is-not-finite" title="Permanent link">&para;</a></h2>
 <p>A <code>SensitivitySource</code> (<a href="../identifiability/#sensitivities-come-from-one-port">one port</a>)
-may give entries that are not finite, as a difference of finite runs that
-overflows, so <code>Curvature::gauss_newton</code> finds the first
+may give entries that are not finite (<a href="../finite-sensitivities/">every reader refuses them</a>),
+as a difference of finite runs that overflows, so <code>Curvature::gauss_newton</code> finds the first
 (<code>Sensitivities::first_not_finite</code>) before it reads any term, and refuses it
 with a <code>MethodError::Failed</code> that names the observation, its part and, for a
 derivative, the parameter (<code>check_finite</code>). The curvature does not show an

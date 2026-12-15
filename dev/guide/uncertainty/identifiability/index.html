@@ -3435,6 +3435,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../codebase/decisions/finite-sensitivities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Finite sensitivities
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../codebase/decisions/sensitivity/" class="md-nav__link">
         
   
@@ -5093,6 +5121,15 @@ leaves the verdicts of the other reports. <code>report.report()</code> gives it 
 <li><strong>Deterministic engines.</strong> The runs of a stochastic engine change in jumps
   with the parameters, so <code>StructuralRank</code> and <code>Collinearity</code> refuse one;
   <code>SampleIdentifiability</code> and <code>StartsIdentifiability</code> accept it.</li>
+<li><strong>Finite sensitivities.</strong> <code>StructuralRank</code> and <code>Collinearity</code> raise a
+  <code>RuntimeError</code> at a point whose prediction, scaled derivative or estimated
+  error of a scaled derivative is not finite. It names the point, the
+  observation and, for a derivative or an error, the parameter, as the error
+  of <a href="../local/#the-curvature-and-the-unbounded-scale">a curvature</a> does. At
+  the tighter tolerances of
+  <a href="#when-the-solver-tolerance-sets-the-rank">the solver</a> such a point is
+  listed in <code>unchecked</code>, not raised. Sensitivities that are finite keep their
+  rank and their indices at any size.</li>
 </ul>
 <h2 id="checklist">Checklist<a class="headerlink" href="#checklist" title="Permanent link">&para;</a></h2>
 <ul>

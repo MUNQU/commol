@@ -3261,6 +3261,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../finite-sensitivities/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Finite sensitivities
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../sensitivity/" class="md-nav__link">
         
   
@@ -4144,17 +4172,18 @@ verdicts a report gives each parameter.</p>
 <h2 id="sensitivities-come-from-one-port">Sensitivities come from one port<a class="headerlink" href="#sensitivities-come-from-one-port" title="Permanent link">&para;</a></h2>
 <p>Every reader of derivatives of the predicted observations asks
 <code>SensitivitySource</code> (<code>crates/commol-inference/src/sensitivity/</code>); only a source
-knows how its derivatives are made. <code>FiniteDifferences</code> is the first: central
-differences, one-sided of second order at a bound, with the step
-<code>h = η^{1/3} · max(|θ|, w)</code> (at most <code>w / 8</code>), where <code>η</code> is the relative
-accuracy of the engine (<code>SimulationEngine::accuracy</code>: machine epsilon,
-or the <code>rtol</code> of the ODE engine) and <code>w</code> the width of the bounds (1 when infinite). Each entry
-carries an estimated error, from the steps <code>h</code> and <code>2h</code> and the accuracy of
-the runs; the structural rank counts a singular value only above the norm of
-that error (Weyl's inequality). The scaled sensitivities
+knows how its derivatives are made, and it names their observations
+(<code>observed_data</code>). Its readers refuse an entry that is not finite
+(<a href="../finite-sensitivities/">finite sensitivities</a>). <code>FiniteDifferences</code> is the
+first: central differences, one-sided of second order at a bound, with the
+step <code>h = η^{1/3} · max(|θ|, w)</code> (at most <code>w / 8</code>), where <code>η</code> is the relative
+accuracy of the engine (<code>SimulationEngine::accuracy</code>: machine epsilon, or the
+<code>rtol</code> of the ODE engine) and <code>w</code> the width of the bounds (1 when infinite).
+Each entry carries an estimated error, from the steps <code>h</code> and <code>2h</code> and the
+accuracy of the runs; the structural rank counts a singular value only above
+the norm of that error (Weyl's inequality). The scaled sensitivities
 <code>S_ij = J_ij · |θ_j| / s_i</code> do not depend on units. A stochastic engine is
-refused: its runs change in jumps with the parameters. The derivatives of the
-means of the parts of each observation
+refused: its runs change in jumps with the parameters. The derivatives of the means of the parts of each observation
 (<a href="../observations/#the-parts-of-a-window-are-observations-of-every-reader">parts of a window</a>)
 come from the same runs, in a block of their own (<code>Sensitivities.parts</code>):
 the curvature and the noise floor of a profile read it, the structural rank
@@ -4353,9 +4382,8 @@ reference: the uniform distribution on the bounds, or its prior
 of the weighted draws, <code>Σ wᵢ (xᵢ − x̄)²</code> with no correction for the size:
 a sample and its distinct draws give the same, and no sample on the bounds
 spreads more than the widest distribution on them. The contraction enters
-the verdict. The shape measures
-read <code>θ</code>, or <code>ln θ</code> for <code>log_parameters</code>; the masses at each side and the
-overlap read the distribution function of the reference.</p>
+the verdict. The shape measures read <code>θ</code>, or <code>ln θ</code> for <code>log_parameters</code>; the
+masses at each side and the overlap, the distribution function of the reference.</p>
 <ul>
 <li><strong>The effective size.</strong> Kish's size is the number of equally weighted
   draws the weights are worth (the size whose mean has the same variance),
@@ -4414,8 +4442,8 @@ over the quantile (below <code>10⁻²⁸⁰</code>, where the quantile of a sma
 underflows, <code>ln Q</code> follows the power law of the distribution function near
 0). Three standard errors hold per dip, not jointly: a flat marginal shows a
 false second mode in about 0.5 % of samples of 2000 draws and 2 % of 20 000
-(1000 seeds each), and in under 1 % of
-the marginals of the guard over four references and three sizes.</p>
+(1000 seeds each), and in under 1 % of the marginals of the guard over four
+references and three sizes.</p>
 <table>
 <thead>
 <tr>

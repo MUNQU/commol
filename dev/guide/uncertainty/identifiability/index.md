@@ -331,6 +331,7 @@ print(data["parameters"]["k2"]["practical"]["verdict"])  # determined
 - **Numerical.** The derivatives are finite differences; a singular value counts only when it is above their estimated error. The error grows with the tolerance of an ODE solver (`rtol`, `atol`): a rank that a hundredth of the tolerances raises gives no verdict, but one evaluation at a tighter tolerance cannot show that a yet tighter one changes nothing.
 - **Generic points.** A point where the rank is lower or higher than at most points is special; the generic rank is the rank at most points.
 - **Deterministic engines.** The runs of a stochastic engine change in jumps with the parameters, so `StructuralRank` and `Collinearity` refuse one; `SampleIdentifiability` and `StartsIdentifiability` accept it.
+- **Finite sensitivities.** `StructuralRank` and `Collinearity` raise a `RuntimeError` at a point whose prediction, scaled derivative or estimated error of a scaled derivative is not finite. It names the point, the observation and, for a derivative or an error, the parameter, as the error of [a curvature](https://munqu.github.io/commol/latest/guide/uncertainty/local/#the-curvature-and-the-unbounded-scale) does. At the tighter tolerances of [the solver](#when-the-solver-tolerance-sets-the-rank) such a point is listed in `unchecked`, not raised. Sensitivities that are finite keep their rank and their indices at any size.
 
 ## Checklist
 
