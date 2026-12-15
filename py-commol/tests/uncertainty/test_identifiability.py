@@ -2,6 +2,8 @@
 is in ``test_identifiability_sample.py``, and the report that joins them in
 ``test_identifiability_report.py``."""
 
+import re
+
 import pytest
 from pydantic import ValidationError
 
@@ -20,8 +22,10 @@ from commol.identifiability import (
     StructuralRank,
 )
 from commol.identifiability.results import PracticalVerdict
+from commol.observations import NormalObservations
 from commol.uncertainty import ParameterSample, SampleMethod
 from tests.support import (
+    a_to_b_builder,
     abc_builder,
     bounded,
     build,
@@ -452,3 +456,61 @@ def test_the_starts_of_a_polished_fit_are_its_polished_ends(
     # The swarm alone converges at no start, so the method has none to read.
     with pytest.raises(ValueError, match="at least two that converged, got 0"):
         calibrators[1].identifiability(StartsIdentifiability(result=alone, **method))
+
+
+def _far_flow(names: list[str]) -> Calibrator:
+    """A flow ``Σ names`` from A to B, each in ``[0, 0.01]``, observed in B at
+    1, …, 8 and in "far" at 20 of the scale 10³⁰⁸."""
+    model = a_to_b_builder(
+        parameters=dict.fromkeys(names),
+        rate=f"({' + '.join(names)}) * A / A",
+        amounts={"A": 1e6, "B": 0},
+    )
+    data = [ObservedDataPoint(at=t, output="B", value=0.01 * t) for t in range(1, 9)]
+    data.append(
+        ObservedDataPoint(at=20, output="B", label="far", value=1.0, scale=1e308)
+    )
+    return Calibrator(
+        Simulation(build(model)),
+        CalibrationProblem(
+            observed_data=data,
+            parameters=[bounded(n, 0.0, 0.01, initial_guess=0.005) for n in names],
+            observation_models={
+                "B": NormalObservations(sd=0.1),
+                "far": NormalObservations(sd=1e308),
+            },
+            optimization_config=NelderMeadConfig(
+                max_iterations=500, sd_tolerance=1e-12
+            ),
+            seed=2,
+        ),
+    )
+
+
+def test_a_jacobian_that_is_not_finite_is_refused() -> None:
+    # The prediction of "far", 20 · Σ · 10³⁰⁸, is finite and its derivative
+    # 2·10³⁰⁹ is not.
+    one, two = _far_flow(["c"]), _far_flow(["c", "d"])
+    entry = (
+        r"\) are not finite: observation 'far' at 20 has the scaled derivative inf "
+        r"with respect to 'c'$"
+    )
+    rank = StructuralRank(points=2, design="observations")
+
+    with pytest.raises(RuntimeError, match=r"at the point \(c = [0-9.e-]+" + entry):
+        one.identifiability(rank)
+    with pytest.raises(
+        RuntimeError, match=r"at the point \(c = [0-9.e-]+, d = [0-9.e-]+" + entry
+    ):
+        two.identifiability(rank)
+    fit = two.run()
+    point = ", ".join(
+        f"{name} = {value!r}" for name, value in fit.best_parameters.items()
+    )
+    with pytest.raises(
+        RuntimeError,
+        match=r"^The scaled derivatives of the runs at the point \("
+        + re.escape(point)
+        + entry,
+    ):
+        two.identifiability(Collinearity(at=fit, max_subset_size=2, threshold=20))

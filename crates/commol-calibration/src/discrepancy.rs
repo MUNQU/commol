@@ -430,15 +430,24 @@ pub fn observation_normalization(labels: &[String], observed: &[f64]) -> Vec<f64
 }
 
 /// The scale of each value: the root mean square of the values of its series
-/// (its label), or 1 for a series whose values are all (near) zero.
+/// (its label), or 1 for a series whose values are all (near) zero. A sum of
+/// squares above the largest number is read from the norm of the values
+/// ([`commol_statistics::linear_algebra::norm`]), so the scale of values of
+/// any size is finite; other sums keep their plain value.
 pub fn series_rms(labels: &[String], values: &[f64]) -> Vec<f64> {
     let index = SeriesIndex::of_labels(labels);
     let scales: Vec<f64> = index
         .indices()
         .iter()
         .map(|members| {
+            let count = members.len() as f64;
             let sum_squares: f64 = members.iter().map(|&i| values[i] * values[i]).sum();
-            let rms = (sum_squares / members.len() as f64).sqrt();
+            let rms = if sum_squares.is_infinite() {
+                let series: Vec<f64> = members.iter().map(|&i| values[i]).collect();
+                commol_statistics::linear_algebra::norm(&series) / count.sqrt()
+            } else {
+                (sum_squares / count).sqrt()
+            };
             if rms > f64::EPSILON { rms } else { 1.0 }
         })
         .collect();
@@ -489,6 +498,19 @@ mod tests {
         discrepancy.set_normalization(true).unwrap();
         let rms = (12.5_f64).sqrt();
         assert_eq!(discrepancy.normalization(), [1.0 / rms, 1.0 / rms, 1.0]);
+    }
+
+    #[test]
+    fn the_rms_of_values_whose_squares_overflow_is_finite() {
+        let labels = ["A".to_string(), "A".to_string(), "B".to_string()];
+
+        let rms = series_rms(&labels, &[3e200, -4e200, 2.0]);
+
+        // √((9 + 16)/2) · 10²⁰⁰, and the series B keeps its plain value.
+        let expected = 12.5_f64.sqrt() * 1e200;
+        assert!((rms[0] / expected - 1.0).abs() < 1e-15, "{rms:?}");
+        assert_eq!(rms[1], rms[0]);
+        assert_eq!(rms[2], 2.0);
     }
 
     #[test]

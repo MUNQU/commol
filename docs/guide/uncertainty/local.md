@@ -250,7 +250,12 @@ not once per draw, and for a model linear in its parameters it equals the
 band of the draws
 (`Predictive(calibrator, result.sample, positions).band(confidence_level)`).
 It reads only the fields of the result, so a result that
-`LaplaceResult.from_json` read back works.
+`LaplaceResult.from_json` read back works. The standard deviation is finite
+wherever it is below the largest number, also when the squares of the
+derivatives are not; an end beyond the largest number is infinite. An
+output, or its derivative on either scale, that is not finite at a position
+raises a `RuntimeError` that names the output, the position and the
+parameter, and a covariance that is not finite raises a `ValueError`.
 
 ```python
 widths = [round(high - low, 2) for low, high in zip(band.lower["B"], band.upper["B"])]

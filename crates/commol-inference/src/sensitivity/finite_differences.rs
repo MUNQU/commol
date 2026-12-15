@@ -283,6 +283,10 @@ impl<E: SimulationEngine + Send + Sync> SensitivitySource for FiniteDifferences<
         self.forward.parameters()
     }
 
+    fn observed_data(&self) -> &[ObservedDataPoint] {
+        &self.observed_data
+    }
+
     fn jacobian(&self, values: &[f64]) -> Result<Sensitivities, SensitivityError> {
         let all: Vec<usize> = (0..values.len()).collect();
         self.jacobian_of(values, &all)

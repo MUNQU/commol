@@ -1110,6 +1110,10 @@ impl<F: Fn(&mut Sensitivities) + Sync> SensitivitySource for Changed<F> {
         self.source.parameters()
     }
 
+    fn observed_data(&self) -> &[ObservedDataPoint] {
+        self.source.observed_data()
+    }
+
     fn jacobian(&self, values: &[f64]) -> Result<Sensitivities, SensitivityError> {
         let mut sensitivities = self.source.jacobian(values)?;
         (self.change)(&mut sensitivities);
@@ -2559,6 +2563,122 @@ fn a_band_reads_the_degrees_of_freedom_of_a_direction_beyond_the_range_of_a_quot
     assert!(
         (quantile - expected).abs() < 1e-9 * expected,
         "{quantile} {expected}"
+    );
+}
+
+#[test]
+fn a_band_is_finite_where_its_derivatives_and_its_deviation_are() {
+    // At the position 10³⁰⁰ the gradient of x in b on the unbounded scale is
+    // 10³⁰⁰ · 5/2 and the deviation of b on it 10⁶: the variance, about
+    // 10⁶¹², is above the largest number, and the deviation is not.
+    let problem = CalibrationProblem::new(
+        Curve::new(Shape::Line),
+        observed("x", &line_values(8)),
+        vec![
+            CalibrationParameter::new("a".to_string(), -10.0, 10.0),
+            CalibrationParameter::new("b".to_string(), -5.0, 5.0),
+        ],
+        None,
+        vec![],
+        LossConfig::SumSquaredError,
+    )
+    .unwrap();
+    let names = ["a".to_string(), "b".to_string()];
+    let fit = [("a".to_string(), 1.0), ("b".to_string(), 0.0)];
+    let covariance = [vec![1.0, 0.5e6], vec![0.5e6, 1e12]];
+
+    let band = delta_band(&problem, &names, &fit, &covariance, None, &[1e300], 0.9).unwrap();
+
+    // x is a + b·t: its gradient is (dθ/du of a, t · dθ/du of b).
+    let gradient = [
+        logit_derivative(1.0, -10.0, 10.0),
+        1e300 * logit_derivative(0.0, -5.0, 5.0),
+    ];
+    // g Σ gᵀ = g₀² + 10⁶ g₀ g₁ + 10¹² g₁², written in units of g₁² · 10¹².
+    let ratio = gradient[0] / (gradient[1] * 1e6);
+    let deviation = gradient[1] * 1e6 * (ratio * ratio + ratio + 1.0).sqrt();
+    let half = commol_statistics::special::normal_quantile(0.95) * deviation;
+    let band = &band.band;
+    assert!(half.is_finite());
+    for (end, expected) in [(band.upper[0][0], half), (band.lower[0][0], -half)] {
+        let found = end - band.mean[0][0];
+        assert!((found / expected - 1.0).abs() < 1e-12, "{found} {expected}");
+    }
+}
+
+/// The line `x = a + b·t` at eight positions, with `b` in `b_bounds`.
+fn line_of_bounds(b_bounds: (f64, f64)) -> CalibrationProblem<Curve> {
+    CalibrationProblem::new(
+        Curve::new(Shape::Line),
+        observed("x", &line_values(8)),
+        vec![
+            CalibrationParameter::new("a".to_string(), -10.0, 10.0),
+            CalibrationParameter::new("b".to_string(), b_bounds.0, b_bounds.1),
+        ],
+        None,
+        vec![],
+        LossConfig::SumSquaredError,
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_band_reads_the_variance_of_each_parameter_in_its_own_units() {
+    // At the position 10³⁰⁰ the gradient is (4.95, 2.5·10³⁰⁰) and Σ is
+    // diag(10¹⁰⁰, 10⁻³⁰⁰): the deviation is 2.5·10¹⁵⁰, from the term of b,
+    // far below the largest entry of Σ.
+    let problem = line_of_bounds((-5.0, 5.0));
+    let names = ["a".to_string(), "b".to_string()];
+    let fit = [("a".to_string(), 1.0), ("b".to_string(), 0.0)];
+    let covariance = [vec![1e100, 0.0], vec![0.0, 1e-300]];
+
+    let band = delta_band(&problem, &names, &fit, &covariance, None, &[1e300], 0.9).unwrap();
+
+    let a = logit_derivative(1.0, -10.0, 10.0);
+    let b = 1e300 * logit_derivative(0.0, -5.0, 5.0);
+    let deviation = (a * a * 1e100 + (b * 1e-150) * (b * 1e-150)).sqrt();
+    let half = commol_statistics::special::normal_quantile(0.95) * deviation;
+    let found = band.band.upper[0][0] - band.band.mean[0][0];
+    assert!((found / half - 1.0).abs() < 1e-12, "{found} {half}");
+}
+
+#[test]
+fn a_band_refuses_a_derivative_on_the_unbounded_scale_that_is_not_finite() {
+    // The derivative of x in b at 10²⁰ is 10²⁰, and dθ/du of b at 0 in
+    // [-10²⁹⁰, 10²⁹⁰] is 5·10²⁸⁹: their product is above the largest number.
+    let problem = line_of_bounds((-1e290, 1e290));
+    let names = ["a".to_string(), "b".to_string()];
+    let fit = [("a".to_string(), 1.0), ("b".to_string(), 0.0)];
+    let covariance = [vec![1.0, 0.0], vec![0.0, 1.0]];
+
+    let error = delta_band(&problem, &names, &fit, &covariance, None, &[1e20], 0.9).unwrap_err();
+
+    assert_eq!(
+        error,
+        MethodError::Failed(
+            "The derivatives on the unbounded scale of the band at the fit are not finite: \
+             output 'x' at 100000000000000000000 has the derivative on the unbounded scale inf \
+             with respect to 'b'"
+                .to_string()
+        )
+    );
+}
+
+#[test]
+fn a_band_refuses_a_covariance_that_is_not_finite() {
+    let problem = line_of_bounds((-5.0, 5.0));
+    let names = ["a".to_string(), "b".to_string()];
+    let fit = [("a".to_string(), 1.0), ("b".to_string(), 0.0)];
+    let covariance = [vec![1.0, 0.0], vec![0.0, f64::NAN]];
+
+    let error = delta_band(&problem, &names, &fit, &covariance, None, &[1.0], 0.9).unwrap_err();
+
+    assert_eq!(
+        error,
+        MethodError::Invalid(
+            "The covariance has the entry NaN for ('b', 'b'): a band needs a finite covariance"
+                .to_string()
+        )
     );
 }
 

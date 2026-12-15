@@ -100,8 +100,8 @@ the rounding `e` of the runs (`run_rounding`) is at most the error of the step
 ## The curvature refuses a prediction or a derivative that is not finite
 
 A `SensitivitySource` ([one port](identifiability.md#sensitivities-come-from-one-port))
-may give entries that are not finite, as a difference of finite runs that
-overflows, so `Curvature::gauss_newton` finds the first
+may give entries that are not finite ([every reader refuses them](finite-sensitivities.md)),
+as a difference of finite runs that overflows, so `Curvature::gauss_newton` finds the first
 (`Sensitivities::first_not_finite`) before it reads any term, and refuses it
 with a `MethodError::Failed` that names the observation, its part and, for a
 derivative, the parameter (`check_finite`). The curvature does not show an

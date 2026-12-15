@@ -895,6 +895,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A prediction, a scaled derivative or the estimated error of a scaled
+  derivative that is not finite at a point, such as a difference of finite
+  runs that overflows, raises a `RuntimeError` from `StructuralRank` and
+  `Collinearity` that names the point, the observation and, for a derivative
+  or an error, the parameter; so does a norm of the errors, the threshold of
+  the rank, above the largest number. Before, `StructuralRank` gave a rank of
+  0 and the verdict `non_identifiable` with one parameter, and a
+  `PanicException` of the SVD (`Singular value was NaN`) with two;
+  `Collinearity` gave every pair an infinite index, so each of its parameters
+  was `poorly_determined`. At the tighter accuracy of an ODE solver, such a
+  point is left in `unchecked`, as a run that fails there; `unchecked` now
+  reads "a point could not be evaluated". Finite sensitivities whose squares
+  are above the largest number, from about `10¹⁵⁴`, keep their rank and
+  indices: the norms of the errors and of the columns no longer overflow,
+  which gave a rank of 0 and infinite indices, and the scale of an observed
+  series of values above about `10¹⁵⁴` is no longer infinite, which made
+  every scaled entry of its rows 0. The scaled derivatives read `J · (θ̃/s)`,
+  so a finite result is no longer refused, or 0, when `J · θ̃` alone leaves
+  the range. Norms and scales of ordinary size keep their bits. See
+  [Limits](../guide/uncertainty/identifiability.md#limits). In Rust,
+  `SensitivitySource` has the required method `observed_data`, the
+  observations it differentiates, which names the observation of an entry,
+  and `commol_statistics::linear_algebra::norm` is new.
+- `LocalResult.delta_band` reads a standard deviation below the largest
+  number as finite: it reads `√(g Σ gᵀ)` in powers of two of the units of
+  each parameter. Before, the variance overflowed, from a standard deviation
+  of about `10¹⁵⁴` or a derivative whose square is above the largest number,
+  and the band was `[-inf, inf]`. An end beyond the largest number is
+  infinite. An output, or its derivative on either scale, that is not finite
+  at a position raises a `RuntimeError` that names the output, the position
+  and the parameter, and a covariance that is not finite, as one read back
+  from JSON, a `ValueError`; before, the band was `[-inf, inf]`, NaN or of
+  width 0 with no message. See
+  [Laplace approximation and the delta method](../guide/uncertainty/local.md#laplace-approximation-and-the-delta-method).
 - The finite differences give a derivative of 0, with the rounding of its
   runs as its error, to an output that equals its value at the point in both
   runs of one side of a central difference: the output is flat there. A

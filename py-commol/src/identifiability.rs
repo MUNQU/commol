@@ -174,6 +174,8 @@ impl From<Accuracy> for PyAccuracy {
 /// Raises:
 ///     ValueError: If a setting is not valid, the engine is stochastic, or
 ///         every point is infeasible
+///     RuntimeError: If the sensitivities fail, or a prediction or a scaled
+///         derivative at a point is not finite
 #[pyfunction]
 fn structural_rank(
     py: Python<'_>,
@@ -322,6 +324,8 @@ enum At<'py> {
 ///         fit is not a fit of the problem (it lacks a parameter or has
 ///         one the problem does not have), the sample's parameters are not
 ///         the problem's, or every point is infeasible
+///     RuntimeError: If the sensitivities fail, or a prediction or a scaled
+///         derivative at a point is not finite
 #[pyfunction]
 fn collinearity(
     py: Python<'_>,

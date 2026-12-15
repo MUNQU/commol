@@ -21,11 +21,11 @@
 //! (its sensitivity measure is 0), or when a pair that holds it has an index
 //! at or above the threshold; otherwise it is determined.
 
-use commol_statistics::linear_algebra::singular;
+use commol_statistics::linear_algebra::{norm, singular};
 use commol_statistics::statistics::quantiles;
 use rayon::prelude::*;
 
-use super::{PracticalVerdict, differentiated_columns, skippable};
+use super::{PracticalVerdict, check_finite, differentiated_columns, skippable};
 use crate::error::MethodError;
 use crate::sensitivity::{Matrix, SensitivitySource};
 
@@ -93,11 +93,11 @@ pub fn collinearity_index(scaled: &Matrix, subset: &[usize]) -> f64 {
     let mut normalized = Matrix::zeros(rows, subset.len());
     for (c, &j) in subset.iter().enumerate() {
         let column = scaled.column(j);
-        let norm = column.norm();
-        if norm == 0.0 {
+        let length = norm(column.as_slice());
+        if length == 0.0 {
             return f64::INFINITY;
         }
-        normalized.set_column(c, &(column / norm));
+        normalized.set_column(c, &(column / length));
     }
     index_of_normalized(&normalized)
 }
@@ -126,7 +126,9 @@ fn index_of_normalized(normalized: &Matrix) -> f64 {
 /// ([`crate::ranges::MAX_SUBSET_SIZE`]) or above the number of parameters
 /// that are not noise parameters; [`MethodError::NoFeasiblePoint`] when every
 /// point is infeasible; [`MethodError::Sensitivity`] when the sensitivities
-/// fail for another reason.
+/// fail for another reason; [`MethodError::Failed`] when a prediction, a
+/// scaled derivative or its estimated error at a point is not finite, also
+/// one the indices do not read.
 pub fn collinearity<S: SensitivitySource>(
     source: &S,
     points: &[Vec<f64>],
@@ -171,7 +173,10 @@ pub fn collinearity<S: SensitivitySource>(
     let mut skipped = Vec::new();
     for (values, &weight) in points.iter().zip(weights) {
         let scaled = match source.scaled_jacobian(values, &differentiated) {
-            Ok(sensitivities) => sensitivities.jacobian,
+            Ok(sensitivities) => {
+                check_finite(source, &sensitivities, values, &differentiated)?;
+                sensitivities.jacobian
+            }
             Err(error) if skippable(&error) => {
                 skipped.push(error.to_string());
                 continue;
@@ -180,7 +185,7 @@ pub fn collinearity<S: SensitivitySource>(
         };
         let rows = scaled.nrows() as f64;
         for (j, draws) in sensitivity_draws.iter_mut().enumerate() {
-            draws.push(scaled.column(j).norm() / rows.sqrt());
+            draws.push(norm(scaled.column(j).as_slice()) / rows.sqrt());
         }
         columns.push(scaled);
         used_weights.push(weight);

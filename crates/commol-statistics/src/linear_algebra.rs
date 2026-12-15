@@ -1,14 +1,16 @@
 //! The linear algebra of commol: the spectral radius of a square matrix,
-//! which the model compiler gives each matrix between categories, and the
+//! which the model compiler gives each matrix between categories, the
 //! inverse of a symmetric matrix with its rule of what is singular, which the
-//! local approximations and the collinearity index share.
+//! local approximations and the collinearity index share, and the Euclidean
+//! norm of values of any size, which the structural rank and the
+//! collinearity index read.
 //!
 //! The eigenvalues of a square matrix come from the real Schur decomposition
 //! of `nalgebra`, so they hold for any finite matrix: a complex pair as well
 //! as two moduli close to each other. Those of a symmetric matrix come from
 //! its symmetric decomposition.
 
-use nalgebra::{DMatrix, DVector, Schur};
+use nalgebra::{DMatrix, DVector, DVectorView, Schur};
 
 /// The sweeps of the QR algorithm per row of a matrix after which its
 /// decomposition is given up.
@@ -41,6 +43,38 @@ pub fn spectral_radius(rows: &[f64], size: usize) -> f64 {
         .map(|eigenvalue| libm::hypot(eigenvalue.re, eigenvalue.im))
         .fold(0.0, f64::max)
 }
+
+/// The Euclidean norm of `values`, finite when it is below the largest
+/// number. Values whose largest exponent is within [`PLAIN_EXPONENTS`] give
+/// the norm of `nalgebra`, bit for bit; others are divided by the power of two
+/// of the largest before they are squared, as `nalgebra`'s `norm` sums the
+/// squares themselves, which overflow from about `10¹⁵⁴` and lose their digits
+/// below about `10⁻¹⁵⁴`. 0 for no values or values of 0, NaN for a NaN, and
+/// infinite for an infinite value and no NaN.
+pub fn norm(values: &[f64]) -> f64 {
+    if values.iter().any(|value| value.is_nan()) {
+        return f64::NAN;
+    }
+    let largest = values
+        .iter()
+        .fold(0.0, |largest: f64, value| largest.max(value.abs()));
+    if largest == 0.0 || largest.is_infinite() {
+        return largest;
+    }
+    let exponent = libm::frexp(largest).1;
+    if PLAIN_EXPONENTS.contains(&exponent) {
+        return DVectorView::from_slice(values, values.len()).norm();
+    }
+    let squares: f64 = values
+        .iter()
+        .map(|&value| libm::ldexp(value, -exponent).powi(2))
+        .sum();
+    libm::ldexp(squares.sqrt(), exponent)
+}
+
+/// The binary exponents of a largest value whose squares, and those of the
+/// values below it that matter, are normal numbers far from the largest.
+pub const PLAIN_EXPONENTS: std::ops::RangeInclusive<i32> = -400..=400;
 
 /// Whether a symmetric matrix with a diagonal of 1 is singular to working
 /// precision, by its `eigenvalues`: one is NaN, or the smallest is at most
@@ -94,6 +128,27 @@ mod tests {
             (value - expected).abs() <= 1e-12 * expected.abs().max(1.0),
             "{value} != {expected}"
         );
+    }
+
+    #[test]
+    fn the_norm_of_values_of_any_size_is_finite() {
+        for scale in [1.0, 1e-200, 1e200, 1e307] {
+            close(norm(&[3.0 * scale, -4.0 * scale]) / scale, 5.0);
+        }
+        assert_eq!(norm(&[]), 0.0);
+        assert_eq!(norm(&[0.0, -0.0]), 0.0);
+        assert_eq!(norm(&[1.0, f64::NEG_INFINITY]), f64::INFINITY);
+        assert!(norm(&[f64::NAN, f64::INFINITY]).is_nan());
+        // Ordinary values give the norm of nalgebra, bit for bit.
+        let ordinary = [0.1, -2.7, 3.3e-5, 1e10, 7.0 / 3.0];
+        assert_eq!(
+            norm(&ordinary).to_bits(),
+            DVector::from_column_slice(&ordinary).norm().to_bits()
+        );
+        assert!(norm(&[1.0, f64::NAN]).is_nan());
+        assert!(norm(&[0.0, f64::NAN]).is_nan());
+        // Above the largest number.
+        assert_eq!(norm(&[f64::MAX, f64::MAX]), f64::INFINITY);
     }
 
     #[test]
