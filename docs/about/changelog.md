@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `window_style="points"` of `plot.observations` (of `SimulationResults`,
+  `SimulationReplicates` and `Predictive`) and of
+  `plot_compared(panels="observations")`: a value with a window is a point at
+  `at`, the end of its window, which the legend shows for the model, and the
+  band of replicates or of a predictive is one area filled through the values
+  at their `at`. The default, `"steps"`, draws as before. With `"points"`, the
+  other keyword arguments style the points. `band_keywords={...}`, for
+  replicates, a predictive and `plot_compared(panels="observations")`, styles
+  the band in either style. See
+  [A panel per observed series](../guide/simulations.md#a-panel-per-observed-series).
 - `commol.plotting.SeriesSum(label, series)`: an entry of `series` of
   `plot.series`, `plot.cumulative` and `plot_compared` that draws the sum of
   several output names, bin or accumulator ids on one panel, under its own

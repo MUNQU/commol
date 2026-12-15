@@ -55,6 +55,7 @@ logger = logging.getLogger("commol.plotting")
 
 PositionLabel = Callable[[float], str]
 LineKeywords = str | int | float | bool | None
+WindowStyle = Literal["steps", "points"]
 
 
 def _scoped_style[**P, R](draw: Callable[P, R]) -> Callable[P, R]:
@@ -89,11 +90,14 @@ def _compared_series(
     tick_every: float | None = None,
     x_label: str = "Step",
     confidence_level: float = 0.95,
+    window_style: WindowStyle = "steps",
+    band_keywords: dict[str, LineKeywords] | None = None,
     **kwargs: LineKeywords,
 ) -> Figure:
     """The figure of `plot_compared`."""
     config = config or PlotConfig()
     _apply_style(config)
+    _check_window_style(window_style)
     if panels == "observations":
         if series is not None or window is not None:
             raise ValueError(
@@ -113,8 +117,15 @@ def _compared_series(
             x_label,
             axes,
             kwargs,
+            window_style,
+            band_keywords or {},
         )
     elif panels == "series":
+        if band_keywords is not None:
+            raise ValueError(
+                "`band_keywords` style the bands of the observations: give it "
+                'only with `panels="observations"`.'
+            )
         figure = _compared_series_figure(
             _panels.compared_panels(
                 results, confidence_level, observed_data, series, window
@@ -215,6 +226,8 @@ def _compared_observations_figure(
     x_label: str,
     axes: Figure | None,
     keywords: dict[str, LineKeywords],
+    window_style: WindowStyle,
+    band_keywords: dict[str, LineKeywords],
 ) -> Figure:
     """Draw the panels of observed series of a comparison."""
     figure, grid = _axes_of([panel.series for panel in panels], config, axes)
@@ -223,7 +236,14 @@ def _compared_observations_figure(
             zip(panel.models, panel.bands, strict=True)
         ):
             _draw_observation_model(
-                ax, trace, panel.windows, band, keywords, f"C{index}"
+                ax,
+                trace,
+                panel.windows,
+                band,
+                keywords,
+                window_style,
+                band_keywords,
+                f"C{index}",
             )
         _draw_observed(ax, panel.observed)
         _label_panel(ax, panel, x_label)
@@ -247,13 +267,18 @@ def observations_figure(
     x_label: str,
     axes: Figure | None,
     keywords: dict[str, LineKeywords],
+    window_style: WindowStyle,
+    band_keywords: dict[str, LineKeywords] | None,
 ) -> Figure:
     """Draw the panels of observed series."""
     config = config or PlotConfig()
     _apply_style(config)
+    _check_window_style(window_style)
     figure, grid = _axes_of([panel.series for panel in panels], config, axes)
     for ax, panel in zip(grid, panels, strict=True):
-        _draw_observation_panel(ax, panel, keywords, x_label)
+        _draw_observation_panel(
+            ax, panel, keywords, window_style, band_keywords or {}, x_label
+        )
         _label_positions(ax, panel.model.positions, position_label, tick_every, model)
         if show_legend:
             ax.legend()
@@ -352,15 +377,33 @@ def _draw_observation_panel(
     ax: Axes,
     panel: ObservationPanel,
     keywords: dict[str, LineKeywords],
+    window_style: WindowStyle,
+    band_keywords: dict[str, LineKeywords],
     x_label: str,
 ) -> None:
     """
     Draw one observed series: the model value of each observation, its band,
     the observed values and the labels.
     """
-    _draw_observation_model(ax, panel.model, panel.windows, panel.band, keywords)
+    _draw_observation_model(
+        ax,
+        panel.model,
+        panel.windows,
+        panel.band,
+        keywords,
+        window_style,
+        band_keywords,
+    )
     _draw_observed(ax, panel.observed)
     _label_panel(ax, panel, x_label)
+
+
+def _check_window_style(window_style: str) -> None:
+    """Refuse a `window_style` that is neither ``"steps"`` nor ``"points"``."""
+    if window_style not in ("steps", "points"):
+        raise ValueError(
+            f"`window_style` is 'steps' or 'points', not {window_style!r}."
+        )
 
 
 def _draw_observation_model(
@@ -369,22 +412,31 @@ def _draw_observation_model(
     windows: list[float | None],
     band: _panels.Band | None,
     keywords: dict[str, LineKeywords],
+    window_style: WindowStyle,
+    band_keywords: dict[str, LineKeywords],
     color: ColorType | None = None,
 ) -> None:
     """
     Draw the model value of each observation and its band, in `color` or in
     the next color of the cycle.
 
-    A value with a window is a total over ``(at - window, at]``: a step over
-    its window with a marker at ``at``, and its band a rectangle over the same
-    window. A value with no window is a marker; a dotted line joins these
-    markers only as a guide, and their band is filled between them.
-    `keywords` go to the steps and to the guide; the markers and the band
-    take their colour.
+    With ``"steps"``, a value with a window is a total over
+    ``(at - window, at]``: a step over its window with a marker at ``at``,
+    and its band a rectangle over the same window. With ``"points"``, it is
+    a marker at ``at``, which carries the label of the model, and the band
+    of every value is one area filled through the values at their ``at``. A
+    value with no window is a marker; a dotted line joins these markers only
+    as a guide, and their band is filled between them. `keywords` go to the
+    steps, or to the markers with ``"points"``, and to the guide;
+    `band_keywords` go to the band. The markers and the band take the colour
+    of the model.
     """
     points = list(zip(model.positions, windows, model.values, range(len(model.values))))
     windowed = [(at, window, value, i) for at, window, value, i in points if window]
     single = [(at, value, i) for at, window, value, i in points if not window]
+    if window_style == "points":
+        _draw_points(ax, model, single, band, keywords, band_keywords, color)
+        return
     lines = []
     if windowed:
         xs: list[float] = []
@@ -417,7 +469,7 @@ def _draw_observation_model(
     )
     if band is not None:
         if windowed:
-            ax.bar(
+            bars = ax.bar(
                 [
                     commol_rs.calibration.window_start(at, window)
                     for at, window, _, _ in windowed
@@ -430,6 +482,8 @@ def _draw_observation_model(
                 alpha=0.3,
                 label=band.label,
             )
+            for bar in bars:
+                bar.set(**band_keywords)
         if single:
             _fill(
                 ax,
@@ -440,7 +494,46 @@ def _draw_observation_model(
                     "_nolegend_" if windowed else band.label,
                 ),
                 color,
+                band_keywords,
             )
+
+
+def _draw_points(
+    ax: Axes,
+    model: _panels.Trace,
+    single: list[tuple[float, float, int]],
+    band: _panels.Band | None,
+    keywords: dict[str, LineKeywords],
+    band_keywords: dict[str, LineKeywords],
+    color: ColorType | None,
+) -> None:
+    """
+    Draw the model of `_draw_observation_model` with ``"points"``: a labelled
+    marker at each value, the dotted guide of the values with no window
+    (`single`), and one area through the whole band.
+    """
+    (markers,) = ax.plot(
+        model.positions,
+        model.values,
+        marker="o",
+        linestyle="none",
+        color=color,
+        label=model.label,
+    )
+    markers.set(**keywords)
+    color = markers.get_color()
+    if single:
+        (guide,) = ax.plot(
+            [at for at, _, _ in single],
+            [value for _, value, _ in single],
+            linestyle=":",
+            linewidth=1,
+            color=color,
+            label="_nolegend_",
+        )
+        guide.set(**keywords)
+    if band is not None:
+        _fill(ax, band, color, band_keywords)
 
 
 def _draw_panel(
@@ -519,9 +612,15 @@ def _label_panel(
     ax.grid(True, alpha=0.3)
 
 
-def _fill(ax: Axes, band: _panels.Band, color: ColorType | None = None) -> None:
-    """Fill a band, in `color` or in the next color of the cycle."""
-    ax.fill_between(
+def _fill(
+    ax: Axes,
+    band: _panels.Band,
+    color: ColorType | None = None,
+    keywords: dict[str, LineKeywords] | None = None,
+) -> None:
+    """Fill a band, in `color` or in the next color of the cycle, styled by
+    `keywords`."""
+    area = ax.fill_between(
         band.positions,
         band.lower,
         band.upper,
@@ -529,6 +628,7 @@ def _fill(ax: Axes, band: _panels.Band, color: ColorType | None = None) -> None:
         color=color,
         label=band.label,
     )
+    area.set(**(keywords or {}))
 
 
 def _apply_style(config: PlotConfig) -> None:

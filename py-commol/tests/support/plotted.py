@@ -112,11 +112,11 @@ def _events_calibrator(factor: bool = False) -> Calibrator:
 
 
 def predictive_of(
-    values: list[float], weights: list[float] | None = None
+    values: list[float], weights: list[float] | None = None, end: int = 40
 ) -> Predictive:
-    """The predictive of one draw of ``k1`` per value, at positions 0 to 40, of
-    a model from A to B that counts its events; the draws have equal weights,
-    or `weights`."""
+    """The predictive of one draw of ``k1`` per value, at positions 0 to `end`,
+    of a model from A to B that counts its events; the draws have equal
+    weights, or `weights`."""
     sample = ParameterSample(
         names=["k1"],
         bounds=[(0.0, 0.5)],
@@ -124,7 +124,7 @@ def predictive_of(
         log_weights=[math.log(weight) for weight in weights or [1.0] * len(values)],
         method=SampleMethod(name="t"),
     )
-    return Predictive(_events_calibrator(), sample, list(range(41)))
+    return Predictive(_events_calibrator(), sample, list(range(end + 1)))
 
 
 def factor_predictive_of(values: list[float]) -> Predictive:
