@@ -643,7 +643,7 @@ def _draw_observed(
     `Axes.scatter` types each one, and a dict of the caller has one type for
     all.
     """
-    scatter = cast("Callable[..., PathCollection]", ax.scatter)
+    scatter = cast(Callable[..., PathCollection], ax.scatter)
     scatter(
         observed.positions,
         observed.values,

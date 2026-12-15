@@ -122,8 +122,9 @@ class PredictivePlot:
             If an observation names an unknown output or factor; a
             `SeriesSum` of ``series`` has the label of an output, of a bin or
             accumulator id or of another sum, or sums an output twice; the
-            confidence level is out of range; or ``axes`` has no panel of a
-            series.
+            confidence level is out of range; ``axes`` has no panel of a
+            series; or `observed_keywords` hold ``label`` or are given with no
+            observed points.
         KeyError
             If an entry of ``series``, or a series of a `SeriesSum`, is
             neither an output nor a bin or accumulator id of the model.
@@ -200,8 +201,9 @@ class PredictivePlot:
             a position or a window start the engine does not accept; a
             `SeriesSum` of ``series`` has the label of an output, of a bin or
             accumulator id or of another sum, or sums an output twice;
-            the confidence level is out of range; or ``axes`` has no panel of a
-            series.
+            the confidence level is out of range; ``axes`` has no panel of a
+            series; or `observed_keywords` hold ``label`` or are given with no
+            observed points.
         KeyError
             If an entry of ``series``, or a series of a `SeriesSum`, is
             neither an output nor a bin or accumulator id of the model.
@@ -298,8 +300,9 @@ class PredictivePlot:
         ValueError
             If there are no observations, an observation names an unknown
             output or factor, the confidence level is out of range,
-            ``axes`` has no panel of a label, or `window_style` is neither
-            ``"steps"`` nor ``"points"``.
+            ``axes`` has no panel of a label, `window_style` is neither
+            ``"steps"`` nor ``"points"``, or `observed_keywords` hold
+            ``label``.
         ImportError
             If matplotlib is not installed (``pip install 'commol[plot]'``).
         """

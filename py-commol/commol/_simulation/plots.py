@@ -143,8 +143,9 @@ class ResultsPlot:
             with no model; a `SeriesSum` of ``series`` has the label of an
             output, of a bin or accumulator id or of another sum, or sums an
             output twice; the results have no value at the position of an
-            observation read on its own or at the start of its window; or
-            ``axes`` has no panel of a series.
+            observation read on its own or at the start of its window;
+            ``axes`` has no panel of a series; or `observed_keywords` hold
+            ``label`` or are given with no observed points.
         KeyError
             If an entry of ``series``, or a series of a `SeriesSum`, is
             neither an output nor a bin or accumulator id of the model.
@@ -215,7 +216,8 @@ class ResultsPlot:
         ValueError
             If a `SeriesSum` of ``series`` has the label of an output, of a
             bin or accumulator id or of another sum, or sums an output twice;
-            or ``axes`` has no panel of a series.
+            ``axes`` has no panel of a series; or `observed_keywords` hold
+            ``label`` or are given with no observed points.
         KeyError
             If an entry of ``series``, or a series of a `SeriesSum`, is
             neither an output nor a bin or accumulator id of the model.
@@ -309,8 +311,9 @@ class ResultsPlot:
         ValueError
             If there are no observations; the results have no value at the
             position of an observation or at the start of its window;
-            ``axes`` has no panel of a label; or `window_style` is neither
-            ``"steps"`` nor ``"points"``.
+            ``axes`` has no panel of a label; `window_style` is neither
+            ``"steps"`` nor ``"points"``; or `observed_keywords` hold
+            ``label``.
         KeyError
             If an observation names an output the results do not have.
         ImportError
