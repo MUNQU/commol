@@ -105,7 +105,19 @@ impl PartSensitivities {
     }
 }
 
-/// A prediction or a derivative that is not finite.
+/// Which entry of a row is not finite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Entry {
+    /// The prediction.
+    Prediction,
+    /// The derivative with respect to the parameter of this column.
+    Derivative(usize),
+    /// The estimated error of the derivative with respect to the parameter
+    /// of this column.
+    Error(usize),
+}
+
+/// A prediction, a derivative or an estimated error that is not finite.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct NotFinite {
     /// Its observation.
@@ -113,10 +125,92 @@ pub(crate) struct NotFinite {
     /// Its part, from 0, of an observation of several parts; `None` for the
     /// whole observation.
     pub part: Option<usize>,
-    /// The parameter of a derivative; `None` for a prediction.
-    pub column: Option<usize>,
+    /// Which entry of the row it is.
+    pub entry: Entry,
     /// The value.
     pub value: f64,
+}
+
+/// The name of a derivative, in the singular and in the plural.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Noun {
+    /// One of them: "derivative".
+    pub singular: &'static str,
+    /// Several: "derivatives".
+    pub plural: &'static str,
+}
+
+/// A derivative of a prediction.
+pub(crate) const DERIVATIVE: Noun = Noun {
+    singular: "derivative",
+    plural: "derivatives",
+};
+
+/// A derivative of a prediction scaled to relative changes
+/// ([`Sensitivities::scaled`]).
+pub(crate) const SCALED_DERIVATIVE: Noun = Noun {
+    singular: "scaled derivative",
+    plural: "scaled derivatives",
+};
+
+/// How a reader of sensitivities names what it reads, in the message of an
+/// entry that is not finite.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Reading<'a> {
+    /// Where the entries come from: "the runs at the fit".
+    pub source: &'a str,
+    /// What a row is: "observation" or "output".
+    pub row: &'a str,
+    /// What a derivative is.
+    pub derivative: Noun,
+}
+
+impl NotFinite {
+    /// The message of the entry: `The {what} of {source} are not finite:
+    /// {row} '{label}' at {at} has the {entry} {value}`, with ` with respect
+    /// to '{parameter}'` for a derivative or an error and ` in its part {k}`
+    /// for a part. `observed_data` holds the observation of each row; a row
+    /// it does not hold is named by its number. `parameter` names the
+    /// parameter of a column.
+    pub(crate) fn message<'a>(
+        &self,
+        reading: &Reading<'_>,
+        observed_data: &[ObservedDataPoint],
+        parameter: impl Fn(usize) -> &'a str,
+    ) -> String {
+        let derivative = reading.derivative;
+        let value = self.value;
+        let (what, named) = match self.entry {
+            Entry::Prediction => ("predictions".to_string(), format!("prediction {value}")),
+            Entry::Derivative(j) => (
+                derivative.plural.to_string(),
+                format!(
+                    "{} {value} with respect to '{}'",
+                    derivative.singular,
+                    parameter(j)
+                ),
+            ),
+            Entry::Error(j) => (
+                format!("estimated errors of the {}", derivative.plural),
+                format!(
+                    "estimated error {value} of the {} with respect to '{}'",
+                    derivative.singular,
+                    parameter(j)
+                ),
+            ),
+        };
+        let row = observed_data.get(self.observation).map_or_else(
+            || format!("row {}", self.observation + 1),
+            |obs| format!("{} '{}' at {}", reading.row, obs.label, obs.at),
+        );
+        let place = self
+            .part
+            .map_or_else(String::new, |part| format!(" in its part {}", part + 1));
+        format!(
+            "The {what} of {} are not finite: {row} has the {named}{place}",
+            reading.source
+        )
+    }
 }
 
 impl Sensitivities {
@@ -126,34 +220,51 @@ impl Sensitivities {
     pub(crate) fn first_not_finite(&self) -> Option<NotFinite> {
         let parts = &self.parts;
         let in_row = |prediction: f64, jacobian: &Matrix, row: usize| {
-            std::iter::once((None, prediction))
-                .chain((0..jacobian.ncols()).map(|j| (Some(j), jacobian[(row, j)])))
+            std::iter::once((Entry::Prediction, prediction))
+                .chain((0..jacobian.ncols()).map(|j| (Entry::Derivative(j), jacobian[(row, j)])))
                 .find(|(_, value)| !value.is_finite())
         };
         let mut first = 0;
         for (observation, &count) in parts.counts.iter().enumerate() {
             let found = (0..count)
                 .find_map(|t| {
-                    let (column, value) =
+                    let (entry, value) =
                         in_row(parts.means[first + t], &parts.jacobian, first + t)?;
-                    Some(((count > 1).then_some(t), column, value))
+                    Some(((count > 1).then_some(t), entry, value))
                 })
                 .or_else(|| {
                     let prediction = self.predictions[observation];
-                    let (column, value) = in_row(prediction, &self.jacobian, observation)?;
-                    Some((None, column, value))
+                    let (entry, value) = in_row(prediction, &self.jacobian, observation)?;
+                    Some((None, entry, value))
                 });
-            if let Some((part, column, value)) = found {
+            if let Some((part, entry, value)) = found {
                 return Some(NotFinite {
                     observation,
                     part,
-                    column,
+                    entry,
                     value,
                 });
             }
             first += count;
         }
         None
+    }
+
+    /// The first estimated error of a derivative of the observations (not of
+    /// their parts) that is not finite, observation by observation.
+    pub(crate) fn first_error_not_finite(&self) -> Option<NotFinite> {
+        let errors = &self.errors;
+        (0..errors.nrows()).find_map(|observation| {
+            (0..errors.ncols()).find_map(|j| {
+                let value = errors[(observation, j)];
+                (!value.is_finite()).then_some(NotFinite {
+                    observation,
+                    part: None,
+                    entry: Entry::Error(j),
+                    value,
+                })
+            })
+        })
     }
 
     /// The same sensitivities restricted to the parameters `columns`, by
@@ -198,7 +309,7 @@ impl Sensitivities {
             .collect();
         let scale = |matrix: &Matrix, row_scales: &[f64]| {
             Matrix::from_fn(matrix.nrows(), columns, |i, j| {
-                matrix[(i, j)] * magnitudes[j] / row_scales[i]
+                matrix[(i, j)] * (magnitudes[j] / row_scales[i])
             })
         };
         let part_scales: Vec<f64> = self
@@ -273,6 +384,11 @@ impl std::error::Error for SensitivityError {}
 pub trait SensitivitySource: Sync {
     /// The parameters, in problem order: one column each.
     fn parameters(&self) -> &[CalibrationParameter];
+
+    /// The observations it differentiates, their values ignored: one per
+    /// row of [`Sensitivities::jacobian`], in its order. A reader names an
+    /// entry of a row by its observation.
+    fn observed_data(&self) -> &[ObservedDataPoint];
 
     /// The Jacobian of the predicted observations at `values`. Its entries
     /// and the predictions may be not finite.
@@ -393,6 +509,52 @@ mod tests {
         assert_eq!(scaled.parts.jacobian, expected);
     }
 
+    #[test]
+    fn scaling_reads_the_quotient_of_the_magnitude_and_the_scale_first() {
+        // J θ̃ / s = 10³⁰⁰ · 10¹⁰ / 10²⁰, whose product overflows, and
+        // 10⁻²⁰⁰ · 10⁻²⁰⁰ / 10⁻³⁰⁰, whose product underflows.
+        for (derivative, magnitude, scale, expected) in
+            [(1e300, 1e10, 1e20, 1e290), (1e-200, 1e-200, 1e-300, 1e-100)]
+        {
+            let jacobian = Matrix::from_element(1, 1, derivative);
+            let errors = Matrix::zeros(1, 1);
+            let sensitivities = Sensitivities {
+                predictions: vec![0.0],
+                parts: PartSensitivities::one_per_observation(&[0.0], &jacobian, &errors),
+                errors,
+                jacobian,
+                labels: vec!["A".to_string()],
+            };
+            let parameter = CalibrationParameter::new("k".to_string(), -1e10, 1e10);
+
+            let scaled = sensitivities.scaled(&[magnitude], &[parameter], &[scale]);
+
+            let found = scaled.jacobian[(0, 0)];
+            assert!((found / expected - 1.0).abs() < 1e-12, "{found} {expected}");
+        }
+    }
+
+    #[test]
+    fn a_row_that_the_source_does_not_name_is_named_by_its_number() {
+        let entry = NotFinite {
+            observation: 2,
+            part: None,
+            entry: Entry::Derivative(0),
+            value: f64::INFINITY,
+        };
+        let reading = Reading {
+            source: "the runs at the fit",
+            row: "observation",
+            derivative: DERIVATIVE,
+        };
+
+        assert_eq!(
+            entry.message(&reading, &[], |_| "k"),
+            "The derivatives of the runs at the fit are not finite: row 3 has the derivative inf \
+             with respect to 'k'"
+        );
+    }
+
     /// Observations of 1, 3 and 2 parts and two parameters, every entry 1.
     fn of_parts() -> Sensitivities {
         let ones = |rows: usize| Matrix::from_element(rows, 2, 1.0);
@@ -428,7 +590,10 @@ mod tests {
                 let place = |changed: &Sensitivities| {
                     let found = changed.first_not_finite().unwrap();
                     assert_eq!(found.value.to_bits(), value.to_bits());
-                    assert_eq!(found.column, column);
+                    assert_eq!(
+                        found.entry,
+                        column.map_or(Entry::Prediction, Entry::Derivative)
+                    );
                     (found.observation, found.part)
                 };
                 for (row, observation, part) in rows_of_parts {
@@ -462,7 +627,7 @@ mod tests {
             Some(NotFinite {
                 observation: 2,
                 part: Some(1),
-                column: Some(1),
+                entry: Entry::Derivative(1),
                 value: f64::NEG_INFINITY,
             })
         );
@@ -470,6 +635,6 @@ mod tests {
         changed.jacobian[(0, 0)] = f64::INFINITY;
         changed.predictions[0] = f64::NAN;
         let found = changed.first_not_finite().unwrap();
-        assert_eq!((found.observation, found.column), (0, None));
+        assert_eq!((found.observation, found.entry), (0, Entry::Prediction));
     }
 }

@@ -295,10 +295,13 @@ fn a_bimodal_marginal_is_flagged() {
 }
 
 /// A source of fixed scaled sensitivities: point `[i, …]` reads
-/// `jacobians[i]`; `i = −1` is an infeasible point and `i = −2` a failure.
+/// `jacobians[i]`, of predictions and errors 0 that `alter` changes; `i = −1`
+/// is an infeasible point and `i = −2` a failure.
 struct Fixed {
     parameters: Vec<CalibrationParameter>,
+    observed_data: Vec<ObservedDataPoint>,
     jacobians: Vec<Matrix>,
+    alter: fn(&mut Sensitivities),
 }
 
 impl Fixed {
@@ -320,14 +323,27 @@ impl Fixed {
                     CalibrationParameter::with_type(format!("k{j}"), kind, 0.0, 1.0)
                 })
                 .collect(),
+            observed_data: rows(jacobians[0].nrows()),
             jacobians,
+            alter: |_| {},
         }
     }
+}
+
+/// Observations of `A` at 1, 2, …, `count`.
+fn rows(count: usize) -> Vec<ObservedDataPoint> {
+    (1..=count)
+        .map(|t| ObservedDataPoint::new(t as f64, "A".to_string(), 0.0))
+        .collect()
 }
 
 impl SensitivitySource for Fixed {
     fn parameters(&self) -> &[CalibrationParameter] {
         &self.parameters
+    }
+
+    fn observed_data(&self) -> &[ObservedDataPoint] {
+        &self.observed_data
     }
 
     fn jacobian(&self, values: &[f64]) -> Result<Sensitivities, SensitivityError> {
@@ -338,13 +354,15 @@ impl SensitivitySource for Fixed {
                 let jacobian = self.jacobians[index as usize].clone();
                 let predictions = vec![0.0; jacobian.nrows()];
                 let errors = Matrix::zeros(jacobian.nrows(), jacobian.ncols());
-                Ok(Sensitivities {
+                let mut sensitivities = Sensitivities {
                     parts: PartSensitivities::one_per_observation(&predictions, &jacobian, &errors),
                     predictions,
                     errors,
                     labels: vec!["A".to_string(); jacobian.nrows()],
                     jacobian,
-                })
+                };
+                (self.alter)(&mut sensitivities);
+                Ok(sensitivities)
             }
         }
     }
@@ -387,7 +405,9 @@ fn a_singular_value_at_the_error_of_the_sensitivities_is_not_counted() {
 fn a_failure_of_the_sensitivities_stops_the_structural_rank() {
     let source = Fixed {
         parameters: vec![CalibrationParameter::new("k0".to_string(), -2.0, -2.0)],
+        observed_data: vec![],
         jacobians: vec![],
+        alter: |_| {},
     };
     let error = structural_rank(&source, 3, 7).unwrap_err();
 
@@ -404,8 +424,11 @@ fn a_failure_of_the_sensitivities_stops_the_structural_rank() {
 #[derive(Clone)]
 struct Tolerant {
     parameters: Vec<CalibrationParameter>,
+    observed_data: Vec<ObservedDataPoint>,
     accuracy: Accuracy,
     fails_below: f64,
+    /// Below this accuracy the derivative of row 2 in `k1` is infinite.
+    infinite_below: f64,
     settings: Option<AccuracySettings>,
 }
 
@@ -421,11 +444,13 @@ impl Tolerant {
                 CalibrationParameter::new("k0".to_string(), 1.0, 2.0),
                 CalibrationParameter::new("k1".to_string(), 1.0, 2.0),
             ],
+            observed_data: rows(2),
             accuracy: Accuracy {
                 relative,
                 absolute: relative,
             },
             fails_below,
+            infinite_below: 0.0,
             settings: Some(TOLERANCES),
         }
     }
@@ -436,12 +461,19 @@ impl SensitivitySource for Tolerant {
         &self.parameters
     }
 
+    fn observed_data(&self) -> &[ObservedDataPoint] {
+        &self.observed_data
+    }
+
     fn jacobian(&self, _values: &[f64]) -> Result<Sensitivities, SensitivityError> {
         if self.accuracy.relative < self.fails_below {
             return Err(SensitivityError::Failed("too stiff".to_string()));
         }
         let predictions = vec![0.0; 2];
-        let jacobian = Matrix::from_row_slice(2, 2, &[1.0, 0.0, 0.0, 1e-3]);
+        let mut jacobian = Matrix::from_row_slice(2, 2, &[1.0, 0.0, 0.0, 1e-3]);
+        if self.accuracy.relative < self.infinite_below {
+            jacobian[(1, 1)] = f64::INFINITY;
+        }
         let errors = Matrix::from_element(2, 2, self.accuracy.relative);
         Ok(Sensitivities {
             parts: PartSensitivities::one_per_observation(&predictions, &jacobian, &errors),
@@ -566,6 +598,356 @@ fn a_point_that_fails_at_the_tighter_accuracy_leaves_the_rank_unchecked() {
     assert_eq!(
         analysis.verdicts,
         [Some(StructuralVerdict::Identifiable), None]
+    );
+}
+
+#[test]
+fn a_point_not_finite_at_the_tighter_accuracy_leaves_the_rank_unchecked() {
+    let source = Tolerant {
+        infinite_below: 1e-4,
+        ..Tolerant::new(1e-3, 0.0)
+    };
+    let analysis = structural_rank(&source, 3, 7).unwrap();
+
+    let reasons: Vec<String> = analysis
+        .points
+        .iter()
+        .map(|point| {
+            format!(
+                "The scaled derivatives of the runs at the point (k0 = {}, k1 = {}) are not \
+                 finite: observation 'A' at 2 has the scaled derivative inf with respect to 'k1'",
+                point.values[0], point.values[1]
+            )
+        })
+        .collect();
+    assert_eq!(analysis.unchecked, reasons);
+    assert!(analysis.points.iter().all(|point| point.tighter.is_none()));
+    assert_eq!(
+        analysis.verdicts,
+        [Some(StructuralVerdict::Identifiable), None]
+    );
+}
+
+/// [`Fixed`] of three parameters, `k0` a noise parameter, whose derivative of
+/// row 2 in `k2` is `value`.
+fn with_entry(value: f64) -> Fixed {
+    let mut jacobian = sixty_degrees();
+    jacobian[(1, 2)] = value;
+    Fixed::with_noise(vec![jacobian], &[0])
+}
+
+#[test]
+fn a_jacobian_that_is_not_finite_stops_the_structural_rank_and_the_collinearity() {
+    for value in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+        let source = with_entry(value);
+        let entry = format!(
+            "are not finite: observation 'A' at 2 has the scaled derivative {value} with \
+             respect to 'k2'"
+        );
+
+        let Err(MethodError::Failed(rank)) = structural_rank(&source, 3, 7) else {
+            panic!("{value}: the rank is not refused");
+        };
+        let Err(MethodError::Failed(indices)) =
+            collinearity(&source, &[vec![0.0; 3]], &[1.0], 2, 1.2)
+        else {
+            panic!("{value}: the collinearity is not refused");
+        };
+
+        assert!(
+            rank.starts_with("The scaled derivatives of the runs at the point (k0 = ")
+                && rank.ends_with(&entry),
+            "{rank}"
+        );
+        assert_eq!(
+            indices,
+            format!(
+                "The scaled derivatives of the runs at the point (k0 = 0, k1 = 0, k2 = 0) {entry}"
+            )
+        );
+    }
+}
+
+/// A → B at the rate `4 · Σ ids` per unit of A, each rate in [0.01, 0.1],
+/// with the observations of [`problem`] and one of B at 1, `far`, of the
+/// scale `scale`: B at 1 is `4000 · Σ ids`, so `far` has the prediction
+/// `4000 · Σ ids · scale` and the derivative `4000 · scale` in each rate.
+fn far_problem(ids: &[&str], scale: f64) -> CalibrationProblem<DifferenceEquations> {
+    far_problem_of(ids, scale, 1.0)
+}
+
+/// [`far_problem`] with the observed value `value` of `far`, which sets the
+/// scale of its row.
+fn far_problem_of(ids: &[&str], scale: f64, value: f64) -> CalibrationProblem<DifferenceEquations> {
+    let rate = format!("4 * ({})", ids.join(" + "));
+    let bounds: Vec<(&str, f64, f64)> = ids.iter().map(|&id| (id, 0.01, 0.1)).collect();
+    let base = problem(decay(&rate, ids), &bounds);
+    let mut observed = base.observed_data().to_vec();
+    observed.push(ObservedDataPoint {
+        label: "far".to_string(),
+        scale,
+        ..ObservedDataPoint::new(1.0, "B".to_string(), value)
+    });
+    CalibrationProblem::new(
+        decay(&rate, ids),
+        observed,
+        base.parameters().to_vec(),
+        None,
+        vec![],
+        LossConfig::SumSquaredError,
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_difference_of_finite_runs_that_overflows_stops_the_structural_rank_and_the_collinearity() {
+    // At the scale 10³⁰⁵ the prediction is at most 8·10³⁰⁷ and the derivative
+    // 4·10³⁰⁸.
+    let source = |ids: &[&str]| {
+        FiniteDifferences::new(&far_problem(ids, 1e305), Design::Observations).unwrap()
+    };
+
+    let Err(MethodError::Failed(rank)) = structural_rank(&source(&["c"]), 3, 7) else {
+        panic!("the rank is not refused");
+    };
+    let Err(MethodError::Failed(indices)) =
+        collinearity(&source(&["c", "d"]), &[vec![0.05, 0.02]], &[1.0], 2, 20.0)
+    else {
+        panic!("the collinearity is not refused");
+    };
+
+    assert!(
+        rank.starts_with("The scaled derivatives of the runs at the point (c = ")
+            && rank.ends_with(
+                "are not finite: observation 'far' at 1 has the scaled derivative inf with \
+                 respect to 'c'"
+            ),
+        "{rank}"
+    );
+    assert_eq!(
+        indices,
+        "The scaled derivatives of the runs at the point (c = 0.05, d = 0.02) are not finite: \
+         observation 'far' at 1 has the scaled derivative inf with respect to 'c'"
+    );
+}
+
+#[test]
+fn a_finite_jacobian_of_any_size_keeps_its_rank_and_its_indices() {
+    // At the scale 10³⁰³ the derivative 4·10³⁰⁶ is finite, and its error is
+    // about 10²⁹⁶: its square is above the largest number.
+    let problem = far_problem(&["c"], 1e303);
+    let source = FiniteDifferences::new(&problem, Design::Observations).unwrap();
+    let analysis = structural_rank(&source, 3, 7).unwrap();
+
+    assert!(
+        analysis
+            .points
+            .iter()
+            .all(|point| point.threshold.is_finite())
+    );
+    assert_eq!(analysis.generic_rank, 1);
+    assert_eq!(analysis.verdicts, [Some(StructuralVerdict::Identifiable)]);
+
+    // Columns at 60° whose norms are above the largest number squared.
+    let huge = Fixed::new(vec![sixty_degrees() * 1e200]);
+    let result = collinearity(&huge, &[vec![0.0; 3]], &[1.0], 2, 1.2).unwrap();
+
+    assert!((result.pair_gamma[0][1] - 2f64.sqrt()).abs() < 1e-12);
+    assert!((result.sensitivity[2] / 1e200 - 1.0).abs() < 1e-12);
+}
+
+#[test]
+fn an_error_that_is_not_finite_stops_the_structural_rank_and_the_collinearity() {
+    for value in [f64::INFINITY, f64::NAN] {
+        let mut source = Fixed::new(vec![sixty_degrees()]);
+        source.alter = if value.is_nan() {
+            |s| s.errors[(1, 0)] = f64::NAN
+        } else {
+            |s| s.errors[(1, 0)] = f64::INFINITY
+        };
+        let entry = format!(
+            "are not finite: observation 'A' at 2 has the estimated error {value} of the scaled \
+             derivative with respect to 'k0'"
+        );
+
+        let Err(MethodError::Failed(rank)) = structural_rank(&source, 3, 7) else {
+            panic!("{value}: the rank is not refused");
+        };
+        let Err(MethodError::Failed(indices)) =
+            collinearity(&source, &[vec![0.0; 3]], &[1.0], 2, 1.2)
+        else {
+            panic!("{value}: the collinearity is not refused");
+        };
+
+        assert!(
+            rank.starts_with(
+                "The estimated errors of the scaled derivatives of the runs at the point (k0 = "
+            ) && rank.ends_with(&entry),
+            "{rank}"
+        );
+        assert_eq!(
+            indices,
+            format!(
+                "The estimated errors of the scaled derivatives of the runs at the point (k0 = 0, \
+                 k1 = 0, k2 = 0) {entry}"
+            )
+        );
+    }
+}
+
+#[test]
+fn errors_whose_norm_is_above_the_largest_number_stop_the_structural_rank() {
+    let mut source = Fixed::new(vec![sixty_degrees()]);
+    source.alter = |s| s.errors.fill(1e308);
+
+    let Err(MethodError::Failed(message)) = structural_rank(&source, 3, 7) else {
+        panic!("the rank is not refused");
+    };
+
+    assert!(
+        message.starts_with(
+            "The estimated errors of the scaled derivatives of the runs at the point (k0 = "
+        ) && message.ends_with(") have a norm above the largest number"),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_prediction_that_is_not_finite_stops_the_structural_rank_and_the_collinearity() {
+    let mut source = Fixed::new(vec![sixty_degrees()]);
+    source.alter = |s| s.predictions[3] = f64::INFINITY;
+    let entry = "are not finite: observation 'A' at 4 has the prediction inf";
+
+    let Err(MethodError::Failed(rank)) = structural_rank(&source, 3, 7) else {
+        panic!("the rank is not refused");
+    };
+    let Err(MethodError::Failed(indices)) = collinearity(&source, &[vec![0.0; 3]], &[1.0], 2, 1.2)
+    else {
+        panic!("the collinearity is not refused");
+    };
+
+    assert!(
+        rank.starts_with("The predictions of the runs at the point (") && rank.ends_with(entry),
+        "{rank}"
+    );
+    assert!(indices.ends_with(entry), "{indices}");
+}
+
+#[test]
+fn one_point_that_is_not_finite_among_finite_ones_stops_the_analysis() {
+    // Point [0, …] reads a finite Jacobian and point [1, …] one with an
+    // infinite entry: the analysis fails, it does not skip the point.
+    let mut infinite = sixty_degrees();
+    infinite[(1, 2)] = f64::INFINITY;
+    let mut source = Fixed::new(vec![sixty_degrees(), infinite]);
+
+    let Err(MethodError::Failed(indices)) =
+        collinearity(&source, &[vec![0.0; 3], vec![1.0; 3]], &[0.5, 0.5], 2, 1.2)
+    else {
+        panic!("the collinearity skips the point");
+    };
+    // Three rows of a Latin hypercube of k0 over [0, 2]: one in each third,
+    // so the first reads the finite Jacobian and another the infinite one.
+    source.parameters[0].max_bound = 2.0;
+    let Err(MethodError::Failed(rank)) = structural_rank(&source, 3, 7) else {
+        panic!("the rank skips the point");
+    };
+
+    assert!(
+        indices.contains("at the point (k0 = 1, k1 = 1, k2 = 1)"),
+        "{indices}"
+    );
+    assert!(rank.ends_with("with respect to 'k2'"), "{rank}");
+}
+
+#[test]
+fn a_finite_derivative_whose_scaled_value_overflows_is_refused() {
+    // At the scale 10²⁹⁶ the derivative 4·10²⁹⁹ is finite; the observed value
+    // 10⁻¹² of far is the scale of its row, and the scaled derivative, at least
+    // 4·10²⁹⁹ · 0.01 / 10⁻¹², is above the largest number.
+    let problem = far_problem_of(&["c"], 1e296, 1e-12);
+    let source = FiniteDifferences::new(&problem, Design::Observations).unwrap();
+    let raw = source.jacobian(&[0.05]).unwrap();
+    assert!(raw.jacobian.iter().all(|entry| entry.is_finite()));
+
+    let Err(MethodError::Failed(rank)) = structural_rank(&source, 3, 7) else {
+        panic!("the rank is not refused");
+    };
+
+    assert!(
+        rank.ends_with(
+            "are not finite: observation 'far' at 1 has the scaled derivative inf with respect \
+             to 'c'"
+        ),
+        "{rank}"
+    );
+}
+
+#[test]
+fn a_series_whose_squares_overflow_keeps_its_scale() {
+    // At the scale 10¹⁹⁷ the prediction of far is about 2·10¹⁹⁹ and its value
+    // 10²⁰⁰: the squares of the series overflow, and its scale does not.
+    let problem = far_problem_of(&["c"], 1e197, 1e200);
+    for design in [Design::Observations, Design::Dense] {
+        let source = FiniteDifferences::new(&problem, design).unwrap();
+
+        let analysis = structural_rank(&source, 3, 7).unwrap();
+
+        assert_eq!(analysis.generic_rank, 1, "{design:?}");
+        assert_eq!(
+            analysis.verdicts,
+            [Some(StructuralVerdict::Identifiable)],
+            "{design:?}"
+        );
+    }
+}
+
+/// Finite differences of the dense design whose sensitivities `alter` changes.
+struct AlteredDense {
+    source: FiniteDifferences<DifferenceEquations>,
+    alter: fn(&mut Sensitivities),
+}
+
+impl SensitivitySource for AlteredDense {
+    fn parameters(&self) -> &[CalibrationParameter] {
+        self.source.parameters()
+    }
+
+    fn observed_data(&self) -> &[ObservedDataPoint] {
+        self.source.observed_data()
+    }
+
+    fn jacobian(&self, values: &[f64]) -> Result<Sensitivities, SensitivityError> {
+        let mut sensitivities = self.source.jacobian(values)?;
+        (self.alter)(&mut sensitivities);
+        Ok(sensitivities)
+    }
+
+    fn scales(&self, sensitivities: &Sensitivities) -> Vec<f64> {
+        self.source.scales(sensitivities)
+    }
+}
+
+#[test]
+fn an_entry_of_the_dense_design_names_its_series_and_position() {
+    let problem = far_problem(&["c"], 1.0);
+    let source = AlteredDense {
+        source: FiniteDifferences::new(&problem, Design::Dense).unwrap(),
+        alter: |s| s.jacobian[(2, 0)] = f64::INFINITY,
+    };
+    let row = &source.observed_data()[2];
+
+    let Err(MethodError::Failed(rank)) = structural_rank(&source, 3, 7) else {
+        panic!("the rank is not refused");
+    };
+
+    assert_eq!((row.label.as_str(), row.at), ("A", 2.0));
+    assert!(
+        rank.ends_with(
+            "are not finite: observation 'A' at 2 has the scaled derivative inf with respect to \
+             'c'"
+        ),
+        "{rank}"
     );
 }
 

@@ -179,7 +179,9 @@ the scale by maximum likelihood (`SSE/n`, narrower than `SSE/(n − p)` by
 holds only data: `LocalResult.delta_band(calibrator, positions, confidence_level)`
 reads the problem from the calibrator it is given, through `CalibrationPort`
 (`_calibration/method.py`), so a result read back from JSON gives the same
-band, and the calibrator knows no method of `commol.local`.
+band, and the calibrator knows no method of `commol.local`. The band refuses a
+derivative or a covariance that is not finite, and reads finite ones of any
+size ([finite sensitivities](finite-sensitivities.md)).
 
 | Alternative | Why not |
 |---|---|

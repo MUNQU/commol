@@ -24,12 +24,13 @@
 //! the accuracy, not the structure, sets it.
 
 use commol_calibration::{first_infinite_bound, start_points};
+use commol_statistics::linear_algebra::norm;
 
-use super::{differentiated_columns, skippable};
+use super::{check_finite, differentiated_columns, point, skippable};
 use crate::error::MethodError;
 use commol_core::{Accuracy, AccuracySettings};
 
-use crate::sensitivity::{Matrix, SensitivitySource};
+use crate::sensitivity::{Matrix, Sensitivities, SensitivitySource};
 
 /// Below this projection on the null space a parameter is identifiable.
 const IDENTIFIABLE: f64 = 0.05;
@@ -156,8 +157,8 @@ struct Evaluation {
 }
 
 impl Evaluation {
-    fn of(sensitivities: &crate::sensitivity::Sensitivities) -> Self {
-        let threshold = sensitivities.errors.norm();
+    fn of(sensitivities: &Sensitivities) -> Self {
+        let threshold = norm(sensitivities.errors.as_slice());
         let (singular_values, right) = singular_decomposition(&sensitivities.jacobian);
         let rank = singular_values.iter().filter(|&&s| s > threshold).count();
         let null_space = right.rows(rank, right.nrows() - rank).into_owned();
@@ -167,6 +168,33 @@ impl Evaluation {
             rank,
             null_space,
         }
+    }
+}
+
+/// The evaluation of the scaled sensitivities `sensitivities` of `source` at
+/// `values`, of the parameters `columns`.
+///
+/// # Errors
+///
+/// [`MethodError::Failed`] when an entry is not finite ([`check_finite`]), or
+/// the norm of the estimated errors, the threshold of the rank, is above the
+/// largest number.
+fn evaluate<S: SensitivitySource>(
+    source: &S,
+    sensitivities: &Sensitivities,
+    values: &[f64],
+    columns: &[usize],
+) -> Result<Evaluation, MethodError> {
+    check_finite(source, sensitivities, values, columns)?;
+    let evaluation = Evaluation::of(sensitivities);
+    if evaluation.threshold.is_finite() {
+        Ok(evaluation)
+    } else {
+        Err(MethodError::Failed(format!(
+            "The estimated errors of the scaled derivatives of the runs at {} have a norm \
+             above the largest number",
+            point(source.parameters(), values)
+        )))
     }
 }
 
@@ -199,7 +227,11 @@ fn tighter_than(accuracy: Accuracy) -> Option<Accuracy> {
 /// every parameter is a noise parameter;
 /// [`MethodError::NoFeasiblePoint`] when every point is infeasible;
 /// [`MethodError::Sensitivity`] when the sensitivities fail for
-/// another reason.
+/// another reason; [`MethodError::Failed`] when a prediction, a scaled
+/// derivative or its estimated error at a point is not finite, also one the
+/// rank does not read, or the norm of the errors is above the largest number.
+/// At the tighter accuracy, such a point or a failure leaves the point
+/// unchecked ([`StructuralAnalysis::unchecked`]).
 pub fn structural_rank<S: SensitivitySource>(
     source: &S,
     points: usize,
@@ -244,13 +276,20 @@ pub fn structural_rank<S: SensitivitySource>(
             }
             Err(error) => return Err(MethodError::Sensitivity(error)),
         };
-        let evaluation = Evaluation::of(&sensitivities);
+        let evaluation = evaluate(source, &sensitivities, &values, &differentiated)?;
         let again = match &tighter {
             Some((tighter, source)) if evaluation.rank < differentiated.len() => {
-                match source.scaled_jacobian(&values, &differentiated) {
-                    Ok(sensitivities) => Some((tighter.accuracy, Evaluation::of(&sensitivities))),
-                    Err(error) => {
-                        unchecked.push(error.to_string());
+                let checked = source
+                    .scaled_jacobian(&values, &differentiated)
+                    .map_err(|error| error.to_string())
+                    .and_then(|sensitivities| {
+                        evaluate(source, &sensitivities, &values, &differentiated)
+                            .map_err(|error| error.to_string())
+                    });
+                match checked {
+                    Ok(evaluation) => Some((tighter.accuracy, evaluation)),
+                    Err(reason) => {
+                        unchecked.push(reason);
                         None
                     }
                 }

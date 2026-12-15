@@ -9,17 +9,18 @@ verdicts a report gives each parameter.
 
 Every reader of derivatives of the predicted observations asks
 `SensitivitySource` (`crates/commol-inference/src/sensitivity/`); only a source
-knows how its derivatives are made. `FiniteDifferences` is the first: central
-differences, one-sided of second order at a bound, with the step
-`h = η^{1/3} · max(|θ|, w)` (at most `w / 8`), where `η` is the relative
-accuracy of the engine (`SimulationEngine::accuracy`: machine epsilon,
-or the `rtol` of the ODE engine) and `w` the width of the bounds (1 when infinite). Each entry
-carries an estimated error, from the steps `h` and `2h` and the accuracy of
-the runs; the structural rank counts a singular value only above the norm of
-that error (Weyl's inequality). The scaled sensitivities
+knows how its derivatives are made, and it names their observations
+(`observed_data`). Its readers refuse an entry that is not finite
+([finite sensitivities](finite-sensitivities.md)). `FiniteDifferences` is the
+first: central differences, one-sided of second order at a bound, with the
+step `h = η^{1/3} · max(|θ|, w)` (at most `w / 8`), where `η` is the relative
+accuracy of the engine (`SimulationEngine::accuracy`: machine epsilon, or the
+`rtol` of the ODE engine) and `w` the width of the bounds (1 when infinite).
+Each entry carries an estimated error, from the steps `h` and `2h` and the
+accuracy of the runs; the structural rank counts a singular value only above
+the norm of that error (Weyl's inequality). The scaled sensitivities
 `S_ij = J_ij · |θ_j| / s_i` do not depend on units. A stochastic engine is
-refused: its runs change in jumps with the parameters. The derivatives of the
-means of the parts of each observation
+refused: its runs change in jumps with the parameters. The derivatives of the means of the parts of each observation
 ([parts of a window](observations.md#the-parts-of-a-window-are-observations-of-every-reader))
 come from the same runs, in a block of their own (`Sensitivities.parts`):
 the curvature and the noise floor of a profile read it, the structural rank
@@ -151,9 +152,8 @@ reference: the uniform distribution on the bounds, or its prior
 of the weighted draws, `Σ wᵢ (xᵢ − x̄)²` with no correction for the size:
 a sample and its distinct draws give the same, and no sample on the bounds
 spreads more than the widest distribution on them. The contraction enters
-the verdict. The shape measures
-read `θ`, or `ln θ` for `log_parameters`; the masses at each side and the
-overlap read the distribution function of the reference.
+the verdict. The shape measures read `θ`, or `ln θ` for `log_parameters`; the
+masses at each side and the overlap, the distribution function of the reference.
 
 - **The effective size.** Kish's size is the number of equally weighted
   draws the weights are worth (the size whose mean has the same variance),
@@ -209,8 +209,8 @@ over the quantile (below `10⁻²⁸⁰`, where the quantile of a small shape
 underflows, `ln Q` follows the power law of the distribution function near
 0). Three standard errors hold per dip, not jointly: a flat marginal shows a
 false second mode in about 0.5 % of samples of 2000 draws and 2 % of 20 000
-(1000 seeds each), and in under 1 % of
-the marginals of the guard over four references and three sizes.
+(1000 seeds each), and in under 1 % of the marginals of the guard over four
+references and three sizes.
 
 | Alternative | Why not |
 |---|---|

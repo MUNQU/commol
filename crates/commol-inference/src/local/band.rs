@@ -20,7 +20,10 @@ use super::shares::BlockShares;
 use crate::error::MethodError;
 use crate::predictive::Band;
 use crate::resampling::BlockScheme;
-use crate::sensitivity::{FiniteDifferences, Matrix, SensitivityError, SensitivitySource};
+use crate::sensitivity::{
+    DERIVATIVE, Entry, FiniteDifferences, Matrix, NotFinite, Noun, Reading, SensitivityError,
+    SensitivitySource,
+};
 use crate::transform::Transform;
 use commol_statistics::special::{normal_quantile, student_t_quantile};
 
@@ -41,7 +44,9 @@ pub struct DeltaBand {
 /// output at each position reads from the Gauss–Newton curvature of the blocks
 /// at `fit` ([`BlockShares::degrees_of_freedom`]). The rows and the columns of
 /// `covariance` are the parameters `names`, which are those of the problem, in
-/// its order.
+/// its order. The standard deviation is finite when it is below the largest
+/// number; an end of the band beyond the largest number is infinite, and not
+/// refused.
 ///
 /// # Errors
 ///
@@ -49,7 +54,9 @@ pub struct DeltaBand {
 /// problem, the fit has no value of one, the covariance has not one row and
 /// one column per parameter, the confidence level is not strictly between 0
 /// and 1, a position is one the engine rejects, or the engine is
-/// stochastic; [`MethodError::Failed`] when the derivatives fail; with a
+/// stochastic, or the covariance is not finite; [`MethodError::Failed`] when
+/// the derivatives fail or an output at a position, or its derivative on the
+/// scale of the parameter or on the unbounded scale, is not finite; with a
 /// `block_length`, as [`curvature_at`], [`BlockScheme::new`] and
 /// [`BlockShares::new`].
 pub fn delta_band<E>(
@@ -86,6 +93,18 @@ where
         )));
     }
     let covariance = Matrix::from_fn(p, p, |j, k| covariance[j][k]);
+    if let Some((j, k)) = (0..p)
+        .flat_map(|j| (0..p).map(move |k| (j, k)))
+        .find(|&(j, k)| !covariance[(j, k)].is_finite())
+    {
+        return Err(MethodError::Invalid(format!(
+            "The covariance has the entry {} for ('{}', '{}'): a band needs a finite \
+             covariance",
+            covariance[(j, k)],
+            parameters[j],
+            parameters[k]
+        )));
+    }
     let fit = fit.as_slice();
     CONFIDENCE_LEVEL
         .check(confidence_level)
@@ -107,7 +126,36 @@ where
             error => MethodError::Sensitivity(error),
         })?;
     let sensitivities = source.jacobian(fit).map_err(MethodError::Sensitivity)?;
+    let refuse = |entry: NotFinite, derivative: Noun| {
+        let reading = Reading {
+            source: "the band at the fit",
+            row: "output",
+            derivative,
+        };
+        MethodError::Failed(
+            entry.message(&reading, source.observed_data(), |j| parameters[j].as_str()),
+        )
+    };
+    if let Some(entry) = sensitivities.first_not_finite() {
+        return Err(refuse(entry, DERIVATIVE));
+    }
     let derivatives = Transform::new(&problem.parameter_bounds()).derivatives(fit);
+    let rows = sensitivities.jacobian.nrows();
+    let gradients = Matrix::from_fn(rows, p, |row, j| {
+        sensitivities.jacobian[(row, j)] * derivatives[j]
+    });
+    if let Some((row, j)) = (0..rows)
+        .flat_map(|row| (0..p).map(move |j| (row, j)))
+        .find(|&(row, j)| !gradients[(row, j)].is_finite())
+    {
+        let entry = NotFinite {
+            observation: row,
+            part: None,
+            entry: Entry::Derivative(j),
+            value: gradients[(row, j)],
+        };
+        return Err(refuse(entry, UNBOUNDED_DERIVATIVE));
+    }
     let spread = match block_length {
         Some(length) => {
             let curvature = curvature_at(problem, fit, CurvatureKind::GaussNewton)?;
@@ -128,13 +176,7 @@ where
     for o in 0..outputs.len() {
         for t in 0..positions.len() {
             let row = o * positions.len() + t;
-            let gradient: Vec<f64> = (0..p)
-                .map(|j| sensitivities.jacobian[(row, j)] * derivatives[j])
-                .collect();
-            let variance: f64 = (0..p)
-                .flat_map(|j| (0..p).map(move |k| (j, k)))
-                .map(|(j, k)| gradient[j] * covariance[(j, k)] * gradient[k])
-                .sum();
+            let gradient: Vec<f64> = (0..p).map(|j| gradients[(row, j)]).collect();
             let quantile = match &spread {
                 Some((scales, shares)) => student_t_quantile(
                     upper_level,
@@ -142,7 +184,7 @@ where
                 ),
                 None => normal,
             };
-            let half = quantile * variance.max(0.0).sqrt();
+            let half = quantile * standard_deviation(&gradient, &covariance);
             let prediction = sensitivities.predictions[row];
             band.mean[t][o] = prediction;
             band.median[t][o] = prediction;
@@ -151,6 +193,58 @@ where
         }
     }
     Ok(DeltaBand { outputs, band })
+}
+
+/// A derivative on the unbounded scale, `J · dθ/du`.
+const UNBOUNDED_DERIVATIVE: Noun = Noun {
+    singular: "derivative on the unbounded scale",
+    plural: "derivatives on the unbounded scale",
+};
+
+/// The standard deviation `√(g Σ gᵀ)` of the finite gradient `gradient` for
+/// the finite covariance `covariance`, in the units of each parameter: with
+/// `k_j` half the exponent of `Σ_jj`, rounded down, `u_j = g_j · 2^k_j` and
+/// `Σ'_jk = Σ_jk · 2^−(k_j + k_k)`, whose diagonal is between 1/2 and 2,
+/// read by exponents and divided by the power of two of the largest `u_j`, so
+/// that no product leaves the range of a number and none underflows against
+/// the largest. A parameter of `g_j = 0` or `Σ_jj = 0` adds nothing. It is
+/// infinite only when the deviation is above the largest number.
+fn standard_deviation(gradient: &[f64], covariance: &Matrix) -> f64 {
+    let kept: Vec<usize> = (0..gradient.len())
+        .filter(|&j| gradient[j] != 0.0 && covariance[(j, j)] != 0.0)
+        .collect();
+    let halves: Vec<i32> = kept
+        .iter()
+        .map(|&j| libm::frexp(covariance[(j, j)]).1.div_euclid(2))
+        .collect();
+    let units: Vec<(f64, i32)> = kept
+        .iter()
+        .zip(&halves)
+        .map(|(&j, &half)| {
+            let (fraction, exponent) = libm::frexp(gradient[j]);
+            (fraction, exponent + half)
+        })
+        .collect();
+    let Some(largest) = units.iter().map(|&(_, exponent)| exponent).max() else {
+        return 0.0;
+    };
+    let scaled: Vec<f64> = units
+        .iter()
+        .map(|&(fraction, exponent)| libm::ldexp(fraction, exponent - largest))
+        .collect();
+    let mut variance = 0.0;
+    for (a, &j) in kept.iter().enumerate() {
+        for (b, &k) in kept.iter().enumerate() {
+            let entry = libm::ldexp(covariance[(j, k)], -halves[a] - halves[b]);
+            variance += scaled[a] * entry * scaled[b];
+        }
+    }
+    assert!(
+        !variance.is_nan(),
+        "a variance of a finite gradient and covariance is a number"
+    );
+    // Rounding can leave a variance of a direction of no variance below 0.
+    libm::ldexp(variance.max(0.0).sqrt(), largest)
 }
 
 /// The direction of the gradient `gradient` on the unbounded scale in the
@@ -179,4 +273,34 @@ fn in_units(gradient: &[f64], scales: &[f64]) -> Vec<f64> {
         .into_iter()
         .map(|(fraction, exponent)| libm::ldexp(fraction, exponent - largest))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_covariance_of_rows_far_apart_in_scale_keeps_its_small_variance() {
+        // g = (0, 10¹⁵⁰) and Σ = diag(10³⁰⁰, 10⁻³⁰): the deviation is
+        // 10¹⁵⁰ · 10⁻¹⁵, far below the scale of Σ.
+        let covariance = Matrix::from_row_slice(2, 2, &[1e300, 0.0, 0.0, 1e-30]);
+
+        let deviation = standard_deviation(&[0.0, 1e150], &covariance);
+
+        assert!((deviation / 1e135 - 1.0).abs() < 1e-12, "{deviation}");
+    }
+
+    #[test]
+    fn a_deviation_of_no_direction_is_zero() {
+        let covariance = Matrix::from_row_slice(2, 2, &[0.0, 0.0, 0.0, 1.0]);
+
+        assert_eq!(standard_deviation(&[1.0, 0.0], &covariance), 0.0);
+    }
+
+    #[test]
+    fn a_deviation_above_the_largest_number_is_infinite() {
+        let covariance = Matrix::from_element(1, 1, 1e300);
+
+        assert_eq!(standard_deviation(&[1e300], &covariance), f64::INFINITY);
+    }
 }

@@ -150,7 +150,9 @@ fn sandwich(
 /// `[position][output]`, as the band of a predictive.
 type BandTables = (Vec<String>, Vec<Vec<f64>>, Vec<Vec<f64>>, Vec<Vec<f64>>);
 
-/// The band of every output by the delta method
+/// The band of every output by the delta method. The standard deviation is
+/// finite when it is below the largest number; an end beyond the largest
+/// number is infinite
 ///
 /// Args:
 ///     problem: The calibration problem
@@ -170,11 +172,13 @@ type BandTables = (Vec<String>, Vec<Vec<f64>>, Vec<Vec<f64>>, Vec<Vec<f64>>);
 /// Raises:
 ///     ValueError: If the names are not the parameters of the problem, the
 ///         fit lacks one, the covariance is not one row and column per
-///         parameter, the level is not strictly between 0 and 1, the engine is
+///         parameter or is not finite, the level is not strictly between 0 and 1, the engine is
 ///         stochastic, a position is one the engine rejects, or the block
 ///         length is below 1 or above the positions, or the Gauss–Newton
 ///         curvature of its blocks at the fit is singular
-///     RuntimeError: If the derivatives fail at the fit
+///     RuntimeError: If the derivatives fail at the fit, or an output at a
+///         position or its derivative there, on the scale of the parameter or
+///         on the unbounded scale, is not finite
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 fn delta_band(

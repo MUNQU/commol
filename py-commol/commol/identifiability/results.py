@@ -201,8 +201,9 @@ class PointRank(_FrozenResult):
         parameters differentiated and a setting of the engine sets its
         accuracy. ``None`` when the rank is that number, when no setting sets
         the accuracy (an engine exact up to rounding), when the accuracy is
-        already the tightest (1e-14), or when the point could not run at the
-        tighter accuracy (``StructuralSection.unchecked`` says why).
+        already the tightest (1e-14), or when the point could not be
+        evaluated at the tighter accuracy: a run failed, or a sensitivity was
+        not finite (``StructuralSection.unchecked`` says why).
     """
 
     values: dict[str, float]
@@ -255,8 +256,8 @@ class StructuralSection(_FrozenResult):
         tighter accuracy in place of its rank at the accuracy of the engine;
         ``None`` when no point was evaluated again.
     unchecked : list[str]
-        Why each point that the tighter accuracy should check could not run
-        there.
+        Why each point that the tighter accuracy should check could not be
+        evaluated there: a run failed, or a sensitivity was not finite.
     """
 
     design: StructuralDesign

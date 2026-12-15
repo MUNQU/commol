@@ -36,7 +36,8 @@ use nalgebra::{DMatrix, DMatrixView};
 use super::inverse::InverseCurvature;
 use crate::error::MethodError;
 use crate::sensitivity::{
-    Matrix, PartSensitivities, Sensitivities, SensitivitySource, part_backgrounds, run_rounding,
+    DERIVATIVE, Matrix, PartSensitivities, Reading, Sensitivities, SensitivitySource,
+    part_backgrounds, run_rounding,
 };
 use crate::transform::{Scale, Transform};
 
@@ -521,25 +522,15 @@ fn check_finite<E: SimulationEngine>(
     let Some(entry) = sensitivities.first_not_finite() else {
         return Ok(());
     };
-    let obs = &problem.observed_data()[entry.observation];
-    let value = entry.value;
-    let (what, named) = match entry.column {
-        None => ("predictions", format!("prediction {value}")),
-        Some(j) => (
-            "derivatives",
-            format!(
-                "derivative {value} with respect to '{}'",
-                problem.parameters()[j].id
-            ),
-        ),
+    let reading = Reading {
+        source: "the runs at the fit",
+        row: "observation",
+        derivative: DERIVATIVE,
     };
-    let place = entry
-        .part
-        .map_or_else(String::new, |part| format!(" in its part {}", part + 1));
-    Err(MethodError::Failed(format!(
-        "The {what} of the runs at the fit are not finite: observation '{}' at {} has the \
-         {named}{place}",
-        obs.label, obs.at
+    Err(MethodError::Failed(entry.message(
+        &reading,
+        problem.observed_data(),
+        |j| problem.parameters()[j].id.as_str(),
     )))
 }
 

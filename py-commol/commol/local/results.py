@@ -94,7 +94,9 @@ class LocalResult(ResultModel):
         fields of this result, so a result read back from JSON works; for a
         sandwich, the degrees of freedom also read the observations of the
         problem, in blocks of `SandwichResult.block_length`, which must be
-        the observations of the fit.
+        the observations of the fit. The standard deviation is finite when it
+        is below the largest number; an end beyond the largest number is
+        infinite.
 
         Parameters
         ----------
@@ -115,13 +117,15 @@ class LocalResult(ResultModel):
         ------
         ValueError
             If the parameters of this result are not those of the problem,
-            the level is not strictly between 0 and 1, the engine is
-            stochastic, the engine rejects a position, or, for a sandwich,
-            its block length does not fit the positions of the problem or
-            the Gauss–Newton curvature of its blocks at the fit is
-            singular.
+            its covariance is not finite, the level is not strictly between 0
+            and 1, the engine is stochastic, the engine rejects a position,
+            or, for a sandwich, its block length does not fit the positions
+            of the problem or the Gauss–Newton curvature of its blocks at the
+            fit is singular.
         RuntimeError
-            If the derivatives fail at the fit.
+            If the derivatives fail at the fit, or an output at a position or
+            its derivative there, on the scale of the parameter or on the
+            unbounded scale, is not finite.
         """
         points = [float(position) for position in positions]
         outputs, center, lower, upper = commol_rs.inference.delta_band(

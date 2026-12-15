@@ -121,7 +121,8 @@ def _unresolved_reason(
     section: StructuralSection, tightening: "TighteningProtocol"
 ) -> str:
     """Why the structural rank gives no verdict: the points whose rank
-    changes at the tighter accuracy, and why a point could not run there."""
+    changes at the tighter accuracy, and why a point could not be evaluated
+    there."""
     tighter = _accuracy(tightening.accuracy)
     settings = tightening.settings
     changes = [
@@ -131,7 +132,7 @@ def _unresolved_reason(
     ]
     count = f"{len(changes)} of {len(section.points)} points"
     facts = [f"the rank of {count} changes ({', '.join(changes)})"] if changes else []
-    facts += [f"a point could not run: {why}" for why in section.unchecked]
+    facts += [f"a point could not be evaluated: {why}" for why in section.unchecked]
     found = "; ".join(facts) or "no rank changes, but the null space does"
     relative, absolute = settings
     return (

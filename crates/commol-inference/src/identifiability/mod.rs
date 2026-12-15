@@ -8,7 +8,7 @@
 //! | [`starts`] | The parameters that differ between starts of equal loss |
 //!
 //! Every analysis reads derivatives only through a
-//! [`SensitivitySource`](crate::sensitivity::SensitivitySource).
+//! [`SensitivitySource`].
 
 pub mod collinearity;
 pub mod sample;
@@ -31,7 +31,9 @@ pub use structural::{
 use commol_calibration::{CalibrationParameter, CalibrationParameterType};
 
 use crate::error::MethodError;
-use crate::sensitivity::SensitivityError;
+use crate::sensitivity::{
+    Reading, SCALED_DERIVATIVE, Sensitivities, SensitivityError, SensitivitySource,
+};
 
 /// What the data say about a parameter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,4 +96,51 @@ fn differentiated_columns(
         )));
     }
     Ok(differentiated)
+}
+
+/// Refuse a prediction, a derivative or an estimated error of the scaled
+/// sensitivities `sensitivities` of `source` at `values`, of the parameters
+/// `columns`, that is not finite ([`Sensitivities::first_not_finite`], then
+/// [`Sensitivities::first_error_not_finite`]), whether the method reads it or
+/// not: a rank, an index or a verdict from it would read an overflow as a
+/// property of the model.
+///
+/// # Errors
+///
+/// [`MethodError::Failed`] that names the point, the observation, its part
+/// and, for a derivative or an error, the parameter.
+fn check_finite<S: SensitivitySource>(
+    source: &S,
+    sensitivities: &Sensitivities,
+    values: &[f64],
+    columns: &[usize],
+) -> Result<(), MethodError> {
+    let Some(entry) = sensitivities
+        .first_not_finite()
+        .or_else(|| sensitivities.first_error_not_finite())
+    else {
+        return Ok(());
+    };
+    let parameters = source.parameters();
+    let at = format!("the runs at {}", point(parameters, values));
+    let reading = Reading {
+        source: &at,
+        row: "observation",
+        derivative: SCALED_DERIVATIVE,
+    };
+    Err(MethodError::Failed(entry.message(
+        &reading,
+        source.observed_data(),
+        |j| parameters[columns[j]].id.as_str(),
+    )))
+}
+
+/// The point of `values`: `the point (k1 = 0.5, k2 = 3)`.
+fn point(parameters: &[CalibrationParameter], values: &[f64]) -> String {
+    let named: Vec<String> = parameters
+        .iter()
+        .zip(values)
+        .map(|(parameter, value)| format!("{} = {value}", parameter.id))
+        .collect();
+    format!("the point ({})", named.join(", "))
 }

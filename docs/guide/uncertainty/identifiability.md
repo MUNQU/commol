@@ -511,6 +511,15 @@ print(data["parameters"]["k2"]["practical"]["verdict"])  # determined
 - **Deterministic engines.** The runs of a stochastic engine change in jumps
   with the parameters, so `StructuralRank` and `Collinearity` refuse one;
   `SampleIdentifiability` and `StartsIdentifiability` accept it.
+- **Finite sensitivities.** `StructuralRank` and `Collinearity` raise a
+  `RuntimeError` at a point whose prediction, scaled derivative or estimated
+  error of a scaled derivative is not finite. It names the point, the
+  observation and, for a derivative or an error, the parameter, as the error
+  of [a curvature](local.md#the-curvature-and-the-unbounded-scale) does. At
+  the tighter tolerances of
+  [the solver](#when-the-solver-tolerance-sets-the-rank) such a point is
+  listed in `unchecked`, not raised. Sensitivities that are finite keep their
+  rank and their indices at any size.
 
 ## Checklist
 
