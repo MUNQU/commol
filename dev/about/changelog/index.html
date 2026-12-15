@@ -5568,6 +5568,16 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <h2 id="unreleased">[Unreleased]<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <h3 id="added">Added<a class="headerlink" href="#added" title="Permanent link">&para;</a></h3>
 <ul>
+<li><code>window_style="points"</code> of <code>plot.observations</code> (of <code>SimulationResults</code>,
+  <code>SimulationReplicates</code> and <code>Predictive</code>) and of
+  <code>plot_compared(panels="observations")</code>: a value with a window is a point at
+  <code>at</code>, the end of its window, which the legend shows for the model, and the
+  band of replicates or of a predictive is one area filled through the values
+  at their <code>at</code>. The default, <code>"steps"</code>, draws as before. With <code>"points"</code>, the
+  other keyword arguments style the points. <code>band_keywords={...}</code>, for
+  replicates, a predictive and <code>plot_compared(panels="observations")</code>, styles
+  the band in either style. See
+  <a href="../../guide/simulations/#a-panel-per-observed-series">A panel per observed series</a>.</li>
 <li><code>commol.plotting.SeriesSum(label, series)</code>: an entry of <code>series</code> of
   <code>plot.series</code>, <code>plot.cumulative</code> and <code>plot_compared</code> that draws the sum of
   several output names, bin or accumulator ids on one panel, under its own

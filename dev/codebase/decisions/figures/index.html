@@ -4153,6 +4153,14 @@ builds the data of its figures, and <code>plotting/</code> draws them:</p>
 <td>A predictive reads each observation through the operator of the engine (<code>ObservationOperator</code>). A run and its replicates have no calibration problem, so <code>_at_observations</code> reads each observation in Python with the rules of that operator: the window through the binding <code>window_increments</code> (<code>windowed_totals</code>), and the scale, the factor and the background through <code>observed_mean</code>. A label can mix windows, outputs, scales, factors and backgrounds, so the model away from the data would need a rule of its own. A value with a window is a total over <code>(at - window, at]</code>, drawn as a step over its window with its band as a rectangle; a line between window ends would suggest values that do not exist. The run along the whole axis is <code>plot.series</code> on the same <code>axes=</code>.</td>
 </tr>
 <tr>
+<td><code>plot.observations</code> and <code>plot_compared(panels="observations")</code> take <code>window_style</code>: <code>"steps"</code>, the default, draws the step and the rectangle of the row above; <code>"points"</code> draws a value with a window as a marker at <code>at</code>, labelled for the legend, and the band as one <code>fill_between</code> through <code>(at, lower, upper)</code> of the observations of the panel (<code>_draw_points</code> of <code>plotting/figures.py</code>)</td>
+<td>An option, not the one drawing: the steps say that a value is a total, which some figures want, and a new default would change the figures of every user. The marker sits at <code>at</code>, where the observed point and the gains of <code>plot_compared(..., window=w)</code> sit, so the three figures of one quantity agree; the middle of the window would split the model from its data. The area has no break at a gap, as for values with no window, since a break needs a rule of gaps across labels of different windows. A value with no window keeps its guide in both styles.</td>
+</tr>
+<tr>
+<td><code>band_keywords</code>, of replicates, of a predictive and of <code>plot_compared(panels="observations")</code>, go to the artist of the band (each rectangle of <code>Axes.bar</code>, or <code>Axes.fill_between</code>); <code>**kwargs</code> go to the steps or the markers and the guide</td>
+<td>One dict for one other artist keeps the two apart; fixed arguments (<code>band_alpha</code>, <code>band_color</code>, …) would grow one by one. <code>plot_compared(panels="series")</code> raises <code>ValueError</code> on it, since its bands do not read it. A run has no band, so its accessor has no <code>band_keywords</code>.</td>
+</tr>
+<tr>
 <td><code>plot_compared(..., panels="observations")</code> draws one panel per observed series, each result read as <code>plot.observations</code> reads it (<code>compared_observation_panels</code> over <code>PanelSource._observation_panels</code> of each accessor); the default <code>panels="series"</code> draws one panel per series</td>
 <td><code>plot_compared</code> is the one public function of a comparison, so a second function for the observed series would double its checks of the outputs, its colors and its <code>axes=</code>. <code>series</code> and <code>window</code> raise <code>ValueError</code> with <code>panels="observations"</code>: the labels set the panels, and each observation its own window.</td>
 </tr>
@@ -4185,7 +4193,10 @@ builds the data of its figures, and <code>plotting/</code> draws them:</p>
 <code>TestRules::test_a_sum_is_refused</code>),
 <code>tests/plotting/test_forest.py</code> (<code>test_each_panel_has_a_row_per_result_drawn_as_its_source_gives_it</code>),
 <code>tests/plotting/test_observed_series.py</code> (<code>test_each_observed_point_is_read_through_its_own_window</code>,
-<code>test_a_windowed_value_is_drawn_as_a_step_over_its_window</code>) and
+<code>test_a_windowed_value_is_drawn_as_a_step_over_its_window</code>),
+<code>tests/plotting/test_window_style.py</code> (<code>test_a_windowed_value_is_a_point_at_its_end</code>,
+<code>test_the_band_is_one_area_through_the_ends</code>,
+<code>test_band_keywords_style_the_band</code>) and
 <code>tests/plotting/test_panels.py::test_the_panels_of_a_run_need_no_matplotlib</code>.</p>
 
 

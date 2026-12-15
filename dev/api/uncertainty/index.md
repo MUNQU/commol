@@ -2249,6 +2249,8 @@ class PredictivePlot:
         x_label: str = "Step",
         confidence_level: float = 0.95,
         axes: "Figure | None" = None,
+        window_style: Literal["steps", "points"] = "steps",
+        band_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -2261,10 +2263,12 @@ class PredictivePlot:
         sum of its outputs, its window, its scale, the draw's value of its
         factor and its background), the values the loss compares. A value with
         a window is drawn as a step over its window with a marker at ``at``,
-        and its band as a rectangle over the same window; a value with no
-        window is a marker, joined only as a guide. The band is a band of the
-        model, with no observation noise, not a prediction interval, and its
-        legend says so.
+        and its band as a rectangle over the same window; with
+        ``window_style="points"``, as a marker at ``at``, and the band of
+        every value is one area filled through the values at their ``at``.
+        A value with no window is a marker, joined only as a guide. The band
+        is a band of the model, with no observation noise, not a prediction
+        interval, and its legend says so.
 
         Parameters
         ----------
@@ -2287,8 +2291,16 @@ class PredictivePlot:
             The level of the band, strictly between 0 and 1.
         axes : Figure | None
             A figure of commol to draw on, as in `ResultsPlot.observations`.
+        window_style : Literal["steps", "points"]
+            How a value with a window is drawn, as in
+            `ResultsPlot.observations`. With ``"points"``, the band is one
+            area through the values at their ``at``, with no rectangle.
+        band_keywords : dict[str, str | int | float | bool | None] | None
+            Passed to the band: to each rectangle of ``Axes.bar`` and to
+            ``Axes.fill_between``, such as ``{"alpha": 0.15}``.
         **kwargs : str | int | float | bool | None
-            Passed to ``Axes.plot`` for the steps and the guide of the median.
+            Passed to ``Axes.plot`` for the steps (with ``"steps"``) or the
+            markers (with ``"points"``) and the guide of the median.
 
         Returns
         -------
@@ -2299,8 +2311,9 @@ class PredictivePlot:
         ------
         ValueError
             If there are no observations, an observation names an unknown
-            output or factor, the confidence level is out of range, or
-            ``axes`` has no panel of a label.
+            output or factor, the confidence level is out of range,
+            ``axes`` has no panel of a label, or `window_style` is neither
+            ``"steps"`` nor ``"points"``.
         ImportError
             If matplotlib is not installed (``pip install 'commol[plot]'``).
         """
@@ -2315,6 +2328,8 @@ class PredictivePlot:
             x_label=x_label,
             confidence_level=confidence_level,
             axes=axes,
+            window_style=window_style,
+            band_keywords=band_keywords,
             **kwargs,
         )
 
@@ -2630,27 +2645,29 @@ def cumulative(
 #### observations
 
 ```python
-observations(observed_data: list[ObservedDataPoint], output_file: str | None = None, config: PlotConfig | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', confidence_level: float = 0.95, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
+observations(observed_data: list[ObservedDataPoint], output_file: str | None = None, config: PlotConfig | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', confidence_level: float = 0.95, axes: Figure | None = None, window_style: Literal['steps', 'points'] = 'steps', band_keywords: dict[str, str | int | float | bool | None] | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw each observed series with the weighted median of the draws and their band, read through its observation operator, one panel per label.
 
-The values are those of `at_observations(observed_data, NoNoise())`: each draw's value of each observation through its own operator (the sum of its outputs, its window, its scale, the draw's value of its factor and its background), the values the loss compares. A value with a window is drawn as a step over its window with a marker at `at`, and its band as a rectangle over the same window; a value with no window is a marker, joined only as a guide. The band is a band of the model, with no observation noise, not a prediction interval, and its legend says so.
+The values are those of `at_observations(observed_data, NoNoise())`: each draw's value of each observation through its own operator (the sum of its outputs, its window, its scale, the draw's value of its factor and its background), the values the loss compares. A value with a window is drawn as a step over its window with a marker at `at`, and its band as a rectangle over the same window; with `window_style="points"`, as a marker at `at`, and the band of every value is one area filled through the values at their `at`. A value with no window is a marker, joined only as a guide. The band is a band of the model, with no observation noise, not a prediction interval, and its legend says so.
 
 Parameters:
 
-| Name               | Type                       | Description                                       | Default                                                            |
-| ------------------ | -------------------------- | ------------------------------------------------- | ------------------------------------------------------------------ |
-| `observed_data`    | `list[ObservedDataPoint]`  | The observations, as in ResultsPlot.observations. | *required*                                                         |
-| `output_file`      | \`str                      | None\`                                            | Path to save the figure to. If None, the figure is only returned.  |
-| `config`           | \`PlotConfig               | None\`                                            | Layout and style. If None, the defaults.                           |
-| `show_legend`      | `bool`                     | Whether each panel shows its legend.              | `True`                                                             |
-| `position_label`   | \`Callable\[[float], str\] | None\`                                            | Turns a position into a tick label, as in ResultsPlot.series.      |
-| `tick_every`       | \`float                    | None\`                                            | The distance between labelled positions, as in ResultsPlot.series. |
-| `x_label`          | `str`                      | The label of the x axis.                          | `'Step'`                                                           |
-| `confidence_level` | `float`                    | The level of the band, strictly between 0 and 1.  | `0.95`                                                             |
-| `axes`             | \`Figure                   | None\`                                            | A figure of commol to draw on, as in ResultsPlot.observations.     |
-| `**kwargs`         | \`str                      | int                                               | float                                                              |
+| Name               | Type                         | Description                                                                                                                                                | Default                                                            |
+| ------------------ | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `observed_data`    | `list[ObservedDataPoint]`    | The observations, as in ResultsPlot.observations.                                                                                                          | *required*                                                         |
+| `output_file`      | \`str                        | None\`                                                                                                                                                     | Path to save the figure to. If None, the figure is only returned.  |
+| `config`           | \`PlotConfig                 | None\`                                                                                                                                                     | Layout and style. If None, the defaults.                           |
+| `show_legend`      | `bool`                       | Whether each panel shows its legend.                                                                                                                       | `True`                                                             |
+| `position_label`   | \`Callable\[[float], str\]   | None\`                                                                                                                                                     | Turns a position into a tick label, as in ResultsPlot.series.      |
+| `tick_every`       | \`float                      | None\`                                                                                                                                                     | The distance between labelled positions, as in ResultsPlot.series. |
+| `x_label`          | `str`                        | The label of the x axis.                                                                                                                                   | `'Step'`                                                           |
+| `confidence_level` | `float`                      | The level of the band, strictly between 0 and 1.                                                                                                           | `0.95`                                                             |
+| `axes`             | \`Figure                     | None\`                                                                                                                                                     | A figure of commol to draw on, as in ResultsPlot.observations.     |
+| `window_style`     | `Literal['steps', 'points']` | How a value with a window is drawn, as in ResultsPlot.observations. With "points", the band is one area through the values at their at, with no rectangle. | `'steps'`                                                          |
+| `band_keywords`    | \`dict\[str, str             | int                                                                                                                                                        | float                                                              |
+| `**kwargs`         | \`str                        | int                                                                                                                                                        | float                                                              |
 
 Returns:
 
@@ -2660,10 +2677,10 @@ Returns:
 
 Raises:
 
-| Type          | Description                                                                                                                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ValueError`  | If there are no observations, an observation names an unknown output or factor, the confidence level is out of range, or axes has no panel of a label. |
-| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                           |
+| Type          | Description                                                                                                                                                                                          |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValueError`  | If there are no observations, an observation names an unknown output or factor, the confidence level is out of range, axes has no panel of a label, or window_style is neither "steps" nor "points". |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                         |
 
 Source code in `commol/uncertainty/plots.py`
 
@@ -2679,6 +2696,8 @@ def observations(
     x_label: str = "Step",
     confidence_level: float = 0.95,
     axes: "Figure | None" = None,
+    window_style: Literal["steps", "points"] = "steps",
+    band_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """
@@ -2691,10 +2710,12 @@ def observations(
     sum of its outputs, its window, its scale, the draw's value of its
     factor and its background), the values the loss compares. A value with
     a window is drawn as a step over its window with a marker at ``at``,
-    and its band as a rectangle over the same window; a value with no
-    window is a marker, joined only as a guide. The band is a band of the
-    model, with no observation noise, not a prediction interval, and its
-    legend says so.
+    and its band as a rectangle over the same window; with
+    ``window_style="points"``, as a marker at ``at``, and the band of
+    every value is one area filled through the values at their ``at``.
+    A value with no window is a marker, joined only as a guide. The band
+    is a band of the model, with no observation noise, not a prediction
+    interval, and its legend says so.
 
     Parameters
     ----------
@@ -2717,8 +2738,16 @@ def observations(
         The level of the band, strictly between 0 and 1.
     axes : Figure | None
         A figure of commol to draw on, as in `ResultsPlot.observations`.
+    window_style : Literal["steps", "points"]
+        How a value with a window is drawn, as in
+        `ResultsPlot.observations`. With ``"points"``, the band is one
+        area through the values at their ``at``, with no rectangle.
+    band_keywords : dict[str, str | int | float | bool | None] | None
+        Passed to the band: to each rectangle of ``Axes.bar`` and to
+        ``Axes.fill_between``, such as ``{"alpha": 0.15}``.
     **kwargs : str | int | float | bool | None
-        Passed to ``Axes.plot`` for the steps and the guide of the median.
+        Passed to ``Axes.plot`` for the steps (with ``"steps"``) or the
+        markers (with ``"points"``) and the guide of the median.
 
     Returns
     -------
@@ -2729,8 +2758,9 @@ def observations(
     ------
     ValueError
         If there are no observations, an observation names an unknown
-        output or factor, the confidence level is out of range, or
-        ``axes`` has no panel of a label.
+        output or factor, the confidence level is out of range,
+        ``axes`` has no panel of a label, or `window_style` is neither
+        ``"steps"`` nor ``"points"``.
     ImportError
         If matplotlib is not installed (``pip install 'commol[plot]'``).
     """
@@ -2745,6 +2775,8 @@ def observations(
         x_label=x_label,
         confidence_level=confidence_level,
         axes=axes,
+        window_style=window_style,
+        band_keywords=band_keywords,
         **kwargs,
     )
 ```

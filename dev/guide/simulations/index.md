@@ -498,12 +498,25 @@ print([ax.get_label() for ax in figure.axes if ax.get_visible()])  # ['cum_ab', 
 results.plot.series(series=["B"], axes=figure)  # the run along the whole axis
 ```
 
-| Drawn                                     | How                                                                                                                                                                                                                 |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A value with a window                     | A total over `(at - window, at]`: a step over its window, with a marker at `at`. Each point has its own window.                                                                                                     |
-| A value with no window                    | A marker at `at`. A dotted line joins these markers only as a guide.                                                                                                                                                |
-| The band of replicates or of a predictive | A rectangle over the window of each value with a window, and a band filled between the values with no window. Its legend says that it is a band of the model, with no observation noise, not a prediction interval. |
-| The observed values                       | Red points.                                                                                                                                                                                                         |
+| Drawn                                     | How                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A value with a window                     | A total over `(at - window, at]`. With `window_style="steps"`, the default: a step over its window, with a marker at `at`. With `window_style="points"`: a marker at `at`, the end of its window, which the legend shows for the model. Each point has its own window.                                                                                                                                   |
+| A value with no window                    | A marker at `at`, in both styles. A dotted line joins these markers only as a guide.                                                                                                                                                                                                                                                                                                                     |
+| The band of replicates or of a predictive | With `"steps"`: a rectangle over the window of each value with a window, and a band filled between the values with no window. With `"points"`: one area filled through the lower and upper values at the `at` of every observation of the panel, in order, with no break at a gap between windows. Its legend says that it is a band of the model, with no observation noise, not a prediction interval. |
+| The observed values                       | Red points.                                                                                                                                                                                                                                                                                                                                                                                              |
+
+`window_style="points"` draws a total as a point at the end of its window, as `plot_compared(..., window=w)` draws the gains along the axis; the unit of the y axis says that a value is a total. `band_keywords` style the band:
+
+```python
+totals = [
+    ObservedDataPoint(at=at, output="B", value=value, window=7)
+    for at, value in [(7, 450.0), (14, 260.0), (21, 130.0), (35, 40.0)]
+]
+points = replicates.plot.observations(
+    totals, window_style="points", markersize=4, band_keywords={"alpha": 0.15}
+)
+print(len(points.axes[0].patches))  # 0: no rectangle, one filled area
+```
 
 | Results                | Model                            | Band                                                                                                               |
 | ---------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -511,7 +524,7 @@ results.plot.series(series=["B"], axes=figure)  # the run along the whole axis
 | `SimulationReplicates` | The mean of the replicates       | The interval of `confidence_level` across the replicates, each read through the operator of each observation first |
 | `Predictive`           | The weighted median of the draws | The band of `predictive.at_observations(observed_data, NoNoise())`, each draw with its own values of the factors   |
 
-`calibration_result`, for runs and replicates, gives the values of the factors. The other arguments (`output_file`, `config`, `show_legend`, `x_label`, `tick_every`, `position_label`, `confidence_level`, `axes`) are those of `plot.series`. The other keyword arguments go to `Axes.plot` for the steps and the guide of the model. A label that names a series, such as `B`, also has the panel of that series: `plot.series(series=["B"], axes=figure)` draws the run along the whole axis, after the data too. An empty `observed_data`, or results with no value at the position of an observation or at the start of its window, raise `ValueError`.
+`calibration_result`, for runs and replicates, gives the values of the factors. The other arguments (`output_file`, `config`, `show_legend`, `x_label`, `tick_every`, `position_label`, `confidence_level`, `axes`) are those of `plot.series`. The other keyword arguments go to `Axes.plot` for the steps (`"steps"`) or the markers (`"points"`) and the guide of the model. `band_keywords`, for replicates and a predictive, go to the band: to each rectangle of `Axes.bar` and to `Axes.fill_between`. A label that names a series, such as `B`, also has the panel of that series: `plot.series(series=["B"], axes=figure)` draws the run along the whole axis, after the data too. An empty `observed_data`, or results with no value at the position of an observation or at the start of its window, raise `ValueError`, as does a `window_style` that is neither `"steps"` nor `"points"`.
 
 ### Several results on one figure
 
@@ -553,7 +566,7 @@ weekly = plot_compared({"k1 = 0.3": results, "k1 = 0.5": faster}, series=["cum_a
 print([float(at) for at in weekly.axes[0].lines[0].get_xdata()][:3])  # [7.0, 14.0, 21.0]
 ```
 
-`panels="observations"` draws one panel per `label` of `observed_data`, as [`plot.observations`](#a-panel-per-observed-series) draws one result: each result is read only at the observations, through the observation operator of each one (the sum of its `outputs`, its `window`, its `scale`, its factor and its `background`). Each result has the steps, markers and band of `plot.observations` in the color of its key, and the observations are drawn once. The default, `panels="series"`, draws one panel per entry of `series`.
+`panels="observations"` draws one panel per `label` of `observed_data`, as [`plot.observations`](#a-panel-per-observed-series) draws one result: each result is read only at the observations, through the observation operator of each one (the sum of its `outputs`, its `window`, its `scale`, its factor and its `background`). Each result has the steps, markers and band of `plot.observations` in the color of its key, and the observations are drawn once; `window_style` and `band_keywords` work as there. The default, `panels="series"`, draws one panel per entry of `series`.
 
 ```python
 checked = plot_compared(
@@ -562,7 +575,7 @@ checked = plot_compared(
 print([ax.get_label() for ax in checked.axes if ax.get_visible()])  # ['cum_ab', 'B_and_C', 'B']
 ```
 
-With `panels="observations"`, `series` and `window` raise `ValueError`: the labels of `observed_data` set the panels, and each observation sets its own window. An empty `observed_data`, or a result with no value at the position of an observation or at the start of its window, also raises `ValueError`. `plot_compared` takes no `calibration_result`: a run or replicates read an observation with a factor as if the factor were 1, and log one warning for each factor. A predictive reads the factors of each draw.
+With `panels="observations"`, `series` and `window` raise `ValueError`: the labels of `observed_data` set the panels, and each observation sets its own window. With `panels="series"`, `band_keywords` raises `ValueError`, and `window_style` is not read. An empty `observed_data`, or a result with no value at the position of an observation or at the start of its window, also raises `ValueError`. `plot_compared` takes no `calibration_result`: a run or replicates read an observation with a factor as if the factor were 1, and log one warning for each factor. A predictive reads the factors of each draw.
 
 ### Compare intervals in a forest plot
 
