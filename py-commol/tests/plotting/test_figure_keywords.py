@@ -112,18 +112,14 @@ OBSERVED_FIGURES: dict[str, Callable[..., Figure]] = {
     "replicates cumulative": lambda **k: _replicates().plot.cumulative(
         observed_data=POINTS, series=["events"], **k
     ),
-    "replicates observations": lambda **k: _replicates().plot.observations(
-        WEEKS, **k
-    ),
+    "replicates observations": lambda **k: _replicates().plot.observations(WEEKS, **k),
     "predictive series": lambda **k: _predictive().plot.series(
         observed_data=POINTS, series=["events"], **k
     ),
     "predictive cumulative": lambda **k: _predictive().plot.cumulative(
         observed_data=POINTS, series=["events"], **k
     ),
-    "predictive observations": lambda **k: _predictive().plot.observations(
-        WEEKS, **k
-    ),
+    "predictive observations": lambda **k: _predictive().plot.observations(WEEKS, **k),
     "compared series": lambda **k: plot_compared(
         {"run": _run(), "draws": _predictive()},
         observed_data=POINTS,

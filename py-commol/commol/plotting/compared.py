@@ -36,6 +36,7 @@ def plot_compared(
     confidence_level: float = 0.95,
     window_style: Literal["steps", "points"] = "steps",
     band_keywords: dict[str, str | int | float | bool | None] | None = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """
@@ -101,8 +102,13 @@ def plot_compared(
         read with ``panels="observations"``; the lines of
         ``panels="series"`` already join the ends of the windows.
     band_keywords : dict[str, str | int | float | bool | None] | None
-        Passed to the band of each replicates and predictive, as in
-        ``ReplicatesPlot.observations``. Only with ``panels="observations"``.
+        Passed to the band of each replicates and predictive, which keeps
+        the color of its key: as in ``ReplicatesPlot.series`` with
+        ``panels="series"``, with or without `window`, and as in
+        ``ReplicatesPlot.observations`` with ``panels="observations"``. A
+        run has no band.
+    observed_keywords : dict[str, str | int | float | bool | None] | None
+        The style of the observed points, as in ``ResultsPlot.series``.
     **kwargs : str | int | float | bool | None
         Passed to ``Axes.plot`` for the line of each result, such as
         ``linewidth``; with ``panels="observations"``, as in
@@ -123,7 +129,8 @@ def plot_compared(
         `window` is not positive; the confidence level is out of range;
         ``axes`` has no panel of a series; `panels` is neither ``"series"``
         nor ``"observations"``; `window_style` is neither ``"steps"`` nor
-        ``"points"``; with ``panels="series"``, `band_keywords` is given; or,
+        ``"points"``; `observed_keywords` hold ``label``, or, with
+        ``panels="series"``, are given with no observations to draw; or,
         with ``panels="observations"``, `series` or `window` is given, there
         are no observations, or a result has no value at the position of an
         observation or at the start of its window.
@@ -160,5 +167,6 @@ def plot_compared(
         confidence_level=confidence_level,
         window_style=window_style,
         band_keywords=band_keywords,
+        observed_keywords=observed_keywords,
         **kwargs,
     )
