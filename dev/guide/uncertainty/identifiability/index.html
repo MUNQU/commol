@@ -3407,6 +3407,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../codebase/decisions/sample-identifiability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Identifiability from a Sample
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../codebase/decisions/finite-differences/" class="md-nav__link">
         
   
@@ -4905,7 +4933,7 @@ distinct draws (<code>effective_size</code>).</p>
 </tr>
 <tr>
 <td><code>correlation</code>, <code>correlated_pairs</code></td>
-<td>The weighted correlations, <code>None</code> with a parameter whose weighted variance is 0 (constant in every draw, or a sample of one distinct draw), and the pairs above <code>correlation_threshold</code></td>
+<td>The weighted correlations, in [-1, 1] and the same, to rounding, in any units of the parameters, <code>None</code> with a parameter whose weighted variance is 0 (constant in every draw, or a sample of one distinct draw), and the pairs above <code>correlation_threshold</code></td>
 <td>A pair that moves together is fitted only together</td>
 </tr>
 <tr>
@@ -4948,7 +4976,10 @@ hidden ridges corrects the contraction of each direction by a Bayesian
 bootstrap whose weights are drawn from the seed of the calibrator
 (<code>Calibrator.seed</code>), so <code>problem.seed</code> repeats it.
 <code>"prior"</code> without <code>priors</code>, or <code>"bounds"</code> with them, raises a <code>ValueError</code>:
-the engine never measures against a reference you did not choose.</p>
+the engine never measures against a reference you did not choose. A
+parameter whose draws spread by more than about <code>1e154</code> has a weighted
+variance that overflows, and raises a <code>ValueError</code>: give it in smaller
+units.</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">commol.distributions</span><span class="w"> </span><span class="kn">import</span> <span class="n">Priors</span><span class="p">,</span> <span class="n">Uniform</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
 </span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">against_priors</span> <span class="o">=</span> <span class="n">calibrator</span><span class="o">.</span><span class="n">identifiability</span><span class="p">(</span>

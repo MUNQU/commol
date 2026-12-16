@@ -3346,6 +3346,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../codebase/decisions/sample-identifiability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Identifiability from a Sample
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../codebase/decisions/finite-differences/" class="md-nav__link">
         
   
@@ -4771,7 +4799,7 @@ unweighted statistic.</p>
 </tr>
 <tr>
 <td><code>covariance()</code>, <code>correlation()</code></td>
-<td>Weighted matrices, in the order of <code>names</code>; with equal weights, NumPy's <code>cov</code> and <code>corrcoef</code></td>
+<td>Weighted matrices, symmetric, in the order of <code>names</code>; with equal weights, NumPy's <code>cov</code> and <code>corrcoef</code>. A parameter of one value has a variance of 0 and correlations of NaN, as has one whose variance overflows (a spread above about 1e154); a sample of one effective draw has a covariance and correlations of NaN. The others have correlations in [-1, 1], 1 on the diagonal</td>
 </tr>
 <tr>
 <td><code>quantiles(levels)</code>, <code>interval(confidence_level)</code></td>

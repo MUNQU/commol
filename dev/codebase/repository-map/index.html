@@ -3281,6 +3281,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../decisions/sample-identifiability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Identifiability from a Sample
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../decisions/finite-differences/" class="md-nav__link">
         
   
@@ -4328,7 +4356,7 @@
 </tr>
 <tr>
 <td><code>crates/commol-statistics/src/statistics.rs</code></td>
-<td>The one quantile (weighted, midpoints of the cumulative weights; Hazen with equal weights), used by the summary of the replicates of a calibration and by every interval, sample and band of <code>commol-inference</code> and by the bindings, which import it from this crate; weighted mean and covariance, the weighted summary of a column (<code>summary</code>: mean, median, central interval, minimum and maximum, the reduction of every band and of every summary of runs), Kish's effective size; the two quantiles of a central interval (<code>interval_levels</code>, a pure function: the caller checks the level with <code>commol_core::CONFIDENCE_LEVEL</code>) and the check of quantile levels (<code>check_levels</code>). It depends on no crate of commol.</td>
+<td>The one quantile (weighted, midpoints of the cumulative weights; Hazen with equal weights), used by the summary of the replicates of a calibration and by every interval, sample and band of <code>commol-inference</code> and by the bindings, which import it from this crate; weighted mean, centring (<code>centred</code>) and covariance (<code>covariance</code>, <code>covariance_matrix</code>), the correlation of a covariance matrix (<code>correlation</code>, of <code>ParameterSample</code> and of <code>SampleIdentifiability</code>), the weighted summary of a column (<code>summary</code>: mean, median, central interval, minimum and maximum, the reduction of every band and of every summary of runs), Kish's effective size; the two quantiles of a central interval (<code>interval_levels</code>, a pure function: the caller checks the level with <code>commol_core::CONFIDENCE_LEVEL</code>) and the check of quantile levels (<code>check_levels</code>). It depends on no crate of commol.</td>
 <td>Quantiles or summaries anywhere else.</td>
 </tr>
 <tr>

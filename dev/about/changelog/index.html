@@ -3115,6 +3115,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../codebase/decisions/sample-identifiability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Identifiability from a Sample
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../codebase/decisions/finite-differences/" class="md-nav__link">
         
   
@@ -6531,6 +6559,57 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
   from JSON, a <code>ValueError</code>; before, the band was <code>[-inf, inf]</code>, NaN or of
   width 0 with no message. See
   <a href="../../guide/uncertainty/local/#laplace-approximation-and-the-delta-method">Laplace approximation and the delta method</a>.</li>
+<li><code>SampleIdentifiability</code> gives each correlation in [-1, 1], the same, to
+  rounding, in any units of the parameters: it divides a covariance by the
+  product of the two standard deviations, and clamps the rounding past ±1.
+  Before, it divided by <code>√(Var_j · Var_k)</code>, a product that overflowed or
+  underflowed when the variances did not. A perfect ridge with values of
+  1e80 had a correlation of 0 and both parameters read <code>determined</code>; with
+  values of 1e-85, or in draws of log weight about −380, the correlation was
+  ±inf. In one example, a parameter at 0.1 in 50 draws and at 0.25 in one
+  more, its diagonal left 1 when that draw had a log weight below about −347
+  (0.965 at −364), was <code>inf</code> from about −365 to −737, and its correlation
+  with another parameter was <code>NaN</code> from about −734; it now reads 1 and a
+  correlation in [-1, 1]. A parameter whose weighted variance overflows,
+  with draws that spread by more than about 1e154, raises a <code>ValueError</code>.
+  See <a href="../../guide/uncertainty/identifiability/#a-sample">A sample</a>.</li>
+<li>A note of the curvature reads the scale of an entry as <code>√H_jj · √H_kk</code>.
+  Before, <code>√(H_jj · H_kk)</code> overflowed for a diagonal above about 1.3e154 in
+  the units of its step, which the Hessian of one model reaches with
+  observations of about 1e75 times their sd: an error of that diagonal above
+  1 % gave no note. Below about 2e-162 the product underflowed to 0, and any
+  error gave a note of more than 100%. See
+  <a href="../../guide/uncertainty/local/#the-curvature-and-the-unbounded-scale">The curvature and the unbounded scale</a>.</li>
+<li><code>ParameterSample.covariance()</code> is symmetric, and 0 for a parameter of one
+  value whatever the weights; <code>ParameterSample.correlation()</code> is symmetric,
+  in [-1, 1], with 1 on the diagonal of a parameter that spreads and NaN for
+  one that does not or whose variance overflows. Before, rounding gave
+  correlations such as <code>-1.0000000000000004</code> on one side of the diagonal and
+  <code>-1.0000000000000002</code> on the other, diagonals of <code>0.9999999999999998</code> or
+  <code>1.0000000000000002</code>, and a parameter of one value whose weighted mean
+  rounds (0.1 in 10 equal draws) had a variance of about 2e-33, a diagonal
+  of 1 and correlations of about 1e-15 in place of NaN. The weighted
+  covariance centres each series by its value at the draw of largest weight
+  before its mean, as <code>SampleIdentifiability</code> does, and the two correlations
+  are one function. Two methods that read it change with it. A conformal
+  method with <code>score="spread"</code> whose predictions at a point are all equal,
+  such as a fixed initial state at 0, raises the <code>ValueError</code> of a spread
+  that is not positive; before, in many samples such a point got a spread of
+  rounding, of order 1e-16 to 1e-14 of the value. An SMC method whose
+  particles hold one value of a parameter raises the <code>RuntimeError</code> of
+  particles with no spread; before, they often moved by steps of rounding
+  and stayed in place. The partial rank correlations of <code>PRCC</code> change in
+  their last digits. See
+  <a href="../../guide/uncertainty/#the-parameter-sample">The parameter sample</a>.</li>
+<li><code>series_dependence</code> and <code>residual_dependence</code> read a series of one value
+  as constant whatever the value: each series is centred by one of its
+  values before its mean. Before, a mean that rounds (0.1 in 10 values) left
+  deviations of about 1e-17, which the standardization took to the size of
+  the others: the series had autocorrelations of 1.0 and a <code>tau</code> of 19 in
+  place of the <code>tau_reason</code> "its values are constant". The correlation of
+  two series is None where one of them holds one value over the positions
+  they share; before, it was about 1e-17. See
+  <a href="../../guide/uncertainty/dependence/#the-statistics-of-a-series">The statistics of a series</a>.</li>
 <li>The finite differences give a derivative of 0, with the rounding of its
   runs as its error, to an output that equals its value at the point in both
   runs of one side of a central difference: the output is flat there. A

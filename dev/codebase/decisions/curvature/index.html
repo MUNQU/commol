@@ -3131,6 +3131,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../sample-identifiability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Identifiability from a Sample
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../finite-differences/" class="md-nav__link">
         
   
@@ -4250,7 +4278,7 @@ argmin fork, with steps <code>δ^{1/4} · dθ/du</code> (<code>δ^{1/4} · max(|
 bound), <code>δ</code> the output accuracy of the engine, so <code>θ ± 2h</code> stays inside the
 bounds (<a href="#the-steps-of-the-hessian-keep-the-objective-a-number">shorter</a> for
 a large curvature). Each entry of either carries an estimated error; an entry
-above 1 % of <code>√(H_jj H_kk)</code> is a note. The threshold measures the error on the
+above 1 % of <code>√H_jj · √H_kk</code> is a note. The threshold measures the error on the
 scale of a correlation, so an off-diagonal entry near 0 is judged against its
 row and column; a note changes no result. The note gives the share only, read in
 the <a href="#the-curvature-is-kept-in-units-of-its-parameters">units of the parameters</a>,
@@ -4287,7 +4315,7 @@ words a share above 100 % as that.</p>
 <code>crates/commol-inference/tests/test_local.rs::a_hessian_keeps_the_scores_and_the_blocks_of_gauss_newton</code>,
 <code>crates/commol-calibration/tests/test_likelihood.rs::fisher_information_of_each_model_has_its_closed_form</code>,
 <code>tests/uncertainty/test_local.py::TestCurvature::test_an_uncertain_curvature_is_noted</code>,
-<code>tests/uncertainty/test_local.py::TestCurvature::test_an_error_above_the_scale_of_its_entry_is_noted_as_such</code>.</p>
+<code>tests/uncertainty/test_local.py::TestCurvature::test_an_error_above_the_scale_of_its_entry_is_noted_as_such</code>, <code>crates/commol-inference/src/local/curvature.rs::a_note_reads_a_diagonal_whose_square_overflows_or_underflows</code>, <code>tests/uncertainty/test_hessian_steps.py::test_a_note_of_the_hessian_does_not_depend_on_the_units</code>.</p>
 <h2 id="the-steps-of-the-hessian-keep-the-objective-a-number">The steps of the Hessian keep the objective a number<a class="headerlink" href="#the-steps-of-the-hessian-keep-the-objective-a-number" title="Permanent link">&para;</a></h2>
 <p>A step <code>δ^{1/4}</code> (unbounded scale) puts the objective at <code>θ ± 2h</code> above the
 largest number from <code>H_u ≈ 6e315</code> (<code>δ = ε</code>); <code>1/H_u</code> is a number to <code>5e-324</code>.

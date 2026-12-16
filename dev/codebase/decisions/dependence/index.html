@@ -3131,6 +3131,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../sample-identifiability/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Identifiability from a Sample
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../finite-differences/" class="md-nav__link">
         
   
@@ -4174,6 +4202,7 @@ who decides the largest lag and the length of a block.</p>
 read the values of each series on the grid of its smallest spacing, each lag
 over its pairs, with the robust portmanteau <code>Q̃</code> and the <code>τ</code> of Geyer's
 initial monotone sequence (<code>crates/commol-statistics/src/dependence.rs</code>).
+Each series is centred as a column of a sample, so one value reads as constant.
 The law of their statistics depends on where the residuals come from, so
 <code>residual_dependence</code> takes a required <code>reference</code>, one class per member:
 <code>AtParameters(replicates)</code> draws data at the parameters of the draw with no

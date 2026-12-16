@@ -5124,15 +5124,15 @@ A `ParameterSample` holds draws of the parameters of one problem, each with a we
 
 Every statistic is weighted and computed in Rust. With equal weights it is the unweighted statistic.
 
-| Member                                            | Returns                                                                                      |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `mean()`                                          | The weighted mean of each parameter                                                          |
-| `covariance()`, `correlation()`                   | Weighted matrices, in the order of `names`; with equal weights, NumPy's `cov` and `corrcoef` |
-| `quantiles(levels)`, `interval(confidence_level)` | Weighted quantiles by [the one convention](#the-one-quantile)                                |
-| `effective_size`                                  | Kish's effective sample size, `1 / Σ wᵢ²` (a property)                                       |
-| `draws()`                                         | One `{name: value}` mapping per draw                                                         |
-| `resample(count, seed)`                           | A sample of equal weights, drawn by weight                                                   |
-| `summary(confidence_level)`                       | A `ParameterSummary` per parameter, for a report                                             |
+| Member                                            | Returns                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `mean()`                                          | The weighted mean of each parameter                                                                                                                                                                                                                                                                                                                                                  |
+| `covariance()`, `correlation()`                   | Weighted matrices, symmetric, in the order of `names`; with equal weights, NumPy's `cov` and `corrcoef`. A parameter of one value has a variance of 0 and correlations of NaN, as has one whose variance overflows (a spread above about 1e154); a sample of one effective draw has a covariance and correlations of NaN. The others have correlations in [-1, 1], 1 on the diagonal |
+| `quantiles(levels)`, `interval(confidence_level)` | Weighted quantiles by [the one convention](#the-one-quantile)                                                                                                                                                                                                                                                                                                                        |
+| `effective_size`                                  | Kish's effective sample size, `1 / Σ wᵢ²` (a property)                                                                                                                                                                                                                                                                                                                               |
+| `draws()`                                         | One `{name: value}` mapping per draw                                                                                                                                                                                                                                                                                                                                                 |
+| `resample(count, seed)`                           | A sample of equal weights, drawn by weight                                                                                                                                                                                                                                                                                                                                           |
+| `summary(confidence_level)`                       | A `ParameterSummary` per parameter, for a report                                                                                                                                                                                                                                                                                                                                     |
 
 ```python
 print(round(sample.effective_size, 6))  # 3.0
@@ -5791,18 +5791,18 @@ print(pair.first, pair.second, round(pair.correlation, 1))  # k1 alpha -1.0
 
 Three settings have no default, as every threshold of this page: `correlation_threshold` (from 0.8 to 0.95 in the literature), `contraction_threshold`, strictly between 0 and 1, and `bound_share`, the share `ε` of the reference at each side, strictly between 0 and 0.5. Draws that are equal in every parameter, as after a resampling, count once, with the sum of their weights: the section reads the Kish size of the distinct draws (`effective_size`).
 
-| Field                                              | Meaning                                                                                                                                                                                 | Read it against the reference                                                                                                                |
-| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `contraction`                                      | `1 − Var(sample) / Var(reference)`, with the variance of the weighted draws                                                                                                             | Near 0: the sample spreads as the reference, the data add nothing. Near 1: it sits on one value. Below 0: it spreads more than the reference |
-| `correlation`, `correlated_pairs`                  | The weighted correlations, `None` with a parameter whose weighted variance is 0 (constant in every draw, or a sample of one distinct draw), and the pairs above `correlation_threshold` | A pair that moves together is fitted only together                                                                                           |
-| `modes`                                            | The modes of each marginal, in parameter units                                                                                                                                          | Two modes are two sets of values that fit                                                                                                    |
-| `mass_below`, `mass_above`                         | The weight of the draws where the distribution function of the reference is below `ε`, and above `1 − ε`                                                                                | A sample of its reference has `ε` at each side; more says the sample leans to that side                                                      |
-| `at_bound`                                         | The sides whose finite bound sets that side of the marginal                                                                                                                             | See below                                                                                                                                    |
-| `overlap`, `bins`                                  | `Σ_b min(w_b, 1/B)` over `B = ⌈2 n_eff^{1/3}⌉` bins of equal reference mass (Rice's rule)                                                                                               | 1 for a sample of its reference, `1/B` for a sample in one bin                                                                               |
-| `directions`                                       | The eigenvectors of the covariance with each parameter divided by the standard deviation of its reference (`Direction`): a `contraction`, the `loadings` and the `scales`               | A direction of contraction near 0 is a combination the data do not inform                                                                    |
-| `hidden_ridges`, `draws_per_parameter`, `warnings` | How many directions among the `determined` parameters contract less than `contraction_threshold`, `n_eff / p`, and what the section warns of                                            | A ridge that no pair shows; an effective size below `p + 1` or `30·p`; a parameter constant in every draw                                    |
+| Field                                              | Meaning                                                                                                                                                                                                                                                       | Read it against the reference                                                                                                                |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `contraction`                                      | `1 − Var(sample) / Var(reference)`, with the variance of the weighted draws                                                                                                                                                                                   | Near 0: the sample spreads as the reference, the data add nothing. Near 1: it sits on one value. Below 0: it spreads more than the reference |
+| `correlation`, `correlated_pairs`                  | The weighted correlations, in [-1, 1] and the same, to rounding, in any units of the parameters, `None` with a parameter whose weighted variance is 0 (constant in every draw, or a sample of one distinct draw), and the pairs above `correlation_threshold` | A pair that moves together is fitted only together                                                                                           |
+| `modes`                                            | The modes of each marginal, in parameter units                                                                                                                                                                                                                | Two modes are two sets of values that fit                                                                                                    |
+| `mass_below`, `mass_above`                         | The weight of the draws where the distribution function of the reference is below `ε`, and above `1 − ε`                                                                                                                                                      | A sample of its reference has `ε` at each side; more says the sample leans to that side                                                      |
+| `at_bound`                                         | The sides whose finite bound sets that side of the marginal                                                                                                                                                                                                   | See below                                                                                                                                    |
+| `overlap`, `bins`                                  | `Σ_b min(w_b, 1/B)` over `B = ⌈2 n_eff^{1/3}⌉` bins of equal reference mass (Rice's rule)                                                                                                                                                                     | 1 for a sample of its reference, `1/B` for a sample in one bin                                                                               |
+| `directions`                                       | The eigenvectors of the covariance with each parameter divided by the standard deviation of its reference (`Direction`): a `contraction`, the `loadings` and the `scales`                                                                                     | A direction of contraction near 0 is a combination the data do not inform                                                                    |
+| `hidden_ridges`, `draws_per_parameter`, `warnings` | How many directions among the `determined` parameters contract less than `contraction_threshold`, `n_eff / p`, and what the section warns of                                                                                                                  | A ridge that no pair shows; an effective size below `p + 1` or `30·p`; a parameter constant in every draw                                    |
 
-A parameter is `poorly_determined` when the effective size is below `p + 1` for `p` parameters, it is constant in every draw of a sample of more than one distinct draw, its contraction is below `contraction_threshold`, it is in a correlated pair, or its marginal has two or more modes. The count of hidden ridges corrects the contraction of each direction by a Bayesian bootstrap whose weights are drawn from the seed of the calibrator (`Calibrator.seed`), so `problem.seed` repeats it. `"prior"` without `priors`, or `"bounds"` with them, raises a `ValueError`: the engine never measures against a reference you did not choose.
+A parameter is `poorly_determined` when the effective size is below `p + 1` for `p` parameters, it is constant in every draw of a sample of more than one distinct draw, its contraction is below `contraction_threshold`, it is in a correlated pair, or its marginal has two or more modes. The count of hidden ridges corrects the contraction of each direction by a Bayesian bootstrap whose weights are drawn from the seed of the calibrator (`Calibrator.seed`), so `problem.seed` repeats it. `"prior"` without `priors`, or `"bounds"` with them, raises a `ValueError`: the engine never measures against a reference you did not choose. A parameter whose draws spread by more than about `1e154` has a weighted variance that overflows, and raises a `ValueError`: give it in smaller units.
 
 ```python
 from commol.distributions import Priors, Uniform
@@ -6565,7 +6565,7 @@ The Fisher information of each observation model (`Noise::information` in `crate
 | `NegativeBinomialObservations` | `1/(μ + φμ²)`                | `overdispersion`: the variance of its score, summed over the counts   |
 | `BinomialObservations`         | `1/(n p (1 − p))`, `p = μ/n` |                                                                       |
 
-The Hessian steps are `δ^{1/4} · dθ/du` for a parameter with a bound and `δ^{1/4} · max(|θ|, 1)` for one without, where `δ` is the accuracy of the engine (machine precision, or the `rtol` of the ODE engine): the step that balances the truncation error of the differences with the error of the runs, and keeps every run inside the bounds. For a curvature so large that such a step moves the objective near the largest number, the step is shorter, so that by the Gauss–Newton curvature the objective stays a number, as it does for an objective that grows like its quadratic. For a step of `δ^{1/4}` on the unbounded scale, that is from a curvature there of about `4e314` with machine precision, and lower for a coarser engine (`6e309` at `rtol = 1e-6`); the larger step of a parameter without bounds and `|θ|` above 1 is shorter from a smaller curvature. When that step is within the rounding of `θ` or of the predictions of the model at the fit, `"hessian"` raises a `RuntimeError` that says the curvature of the parameter is too large for the Hessian. Each entry of either curvature has an estimated error. An entry whose error is above 1 % of `√(H_jj · H_kk)` is listed in `notes` and logged as a warning. The error is read as a share of a correlation: an off-diagonal entry near 0 is compared with the diagonal of its row and column, not with its own size. A note changes no result. A share above 100 % says that the entry, and any covariance that reads it, is unknown.
+The Hessian steps are `δ^{1/4} · dθ/du` for a parameter with a bound and `δ^{1/4} · max(|θ|, 1)` for one without, where `δ` is the accuracy of the engine (machine precision, or the `rtol` of the ODE engine): the step that balances the truncation error of the differences with the error of the runs, and keeps every run inside the bounds. For a curvature so large that such a step moves the objective near the largest number, the step is shorter, so that by the Gauss–Newton curvature the objective stays a number, as it does for an objective that grows like its quadratic. For a step of `δ^{1/4}` on the unbounded scale, that is from a curvature there of about `4e314` with machine precision, and lower for a coarser engine (`6e309` at `rtol = 1e-6`); the larger step of a parameter without bounds and `|θ|` above 1 is shorter from a smaller curvature. When that step is within the rounding of `θ` or of the predictions of the model at the fit, `"hessian"` raises a `RuntimeError` that says the curvature of the parameter is too large for the Hessian. Each entry of either curvature has an estimated error. An entry whose error is above 1 % of `√H_jj · √H_kk` is listed in `notes` and logged as a warning. The error is read as a share of a correlation: an off-diagonal entry near 0 is compared with the diagonal of its row and column, not with its own size. A note changes no result. A share above 100 % says that the entry, and any covariance that reads it, is unknown.
 
 Every distribution lives on the **unbounded scale** of the parameters, the scale on which the [sampler](https://munqu.github.io/commol/latest/guide/uncertainty/smc/#how-the-sampler-works) of sequential Monte Carlo proposes its moves. The curvature there is `H_u = D · H · D` with `D = dθ/du` at the fit, and `covariance` is on that scale. Every draw maps back inside the bounds, so a fit near a bound gives a skewed sample, not draws outside it.
 
@@ -7407,7 +7407,7 @@ Every variant takes a `score`, a `by` and a `confidence_level`, none with a defa
 `by="series"` gives each series (observation label) its own quantile; `by="all"` gives every series one quantile. Per series is the safer first choice: a small series does not borrow the errors of a large one, but it needs `1/α − 1` scores of its own.
 
 - `score="normalized"` with `by="series"` raises a `ValueError`: with one constant factor per series, its intervals are those of `"absolute"`.
-- `score="spread"` needs predictions with a spread. `SplitConformal` and `AdaptiveConformal` take it from a `sample`, whose predictive gives the prediction (its weighted median) and the spread (its weighted standard deviation); without one, the run raises a `ValueError` before it fits. `JackknifePlus` and `EnbPI` take it from their own refits. `RollingConformal` fits once per origin, so it rejects `"spread"`.
+- `score="spread"` needs predictions with a spread. `SplitConformal` and `AdaptiveConformal` take it from a `sample`, whose predictive gives the prediction (its weighted median) and the spread (its weighted standard deviation); without one, the run raises a `ValueError` before it fits. `JackknifePlus` and `EnbPI` take it from their own refits. `RollingConformal` fits once per origin, so it rejects `"spread"`. A point where every prediction is equal, such as a fixed initial state at 0, has a spread of 0, which the score cannot divide by: the run raises a `ValueError` that names the point.
 - `calibration_data`, `origins`, `positions` and `stream` hold at least one item each: an empty list raises a `ValueError` that names the field.
 
 ```python
@@ -15949,9 +15949,9 @@ Attributes:
 
 Raises:
 
-| Type         | Description                                                                                                                                    |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValueError` | When the analysis runs, if log_parameters names a parameter the sample does not hold, one with a lower bound below 0, or one with a draw at 0. |
+| Type         | Description                                                                                                                                                                                                                                              |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValueError` | When the analysis runs, if log_parameters names a parameter the sample does not hold, one with a lower bound below 0, or one with a draw at 0; or if the weighted variance of a parameter overflows, as with draws that spread by more than about 1e154. |
 
 Source code in `commol/identifiability/methods.py`
 
@@ -16011,7 +16011,8 @@ class SampleIdentifiability(
     ValueError
         When the analysis runs, if `log_parameters` names a parameter the
         sample does not hold, one with a lower bound below 0, or one with a
-        draw at 0.
+        draw at 0; or if the weighted variance of a parameter overflows, as
+        with draws that spread by more than about 1e154.
     """
 
     _runner = staticmethod(run_sample_identifiability)
@@ -16939,8 +16940,9 @@ class SampleSection(_FrozenResult):
         on a value, and 1 for a parameter constant in every draw, which the
         sample did not explore.
     correlation : dict[str, dict[str, float | None]]
-        The weighted correlation matrix, on the scale of each parameter; None
-        with a parameter whose weighted variance is 0, which has no
+        The weighted correlation matrix, on the scale of each parameter, in
+        [-1, 1] and the same, to rounding, in any units of each parameter;
+        None with a parameter whose weighted variance is 0, which has no
         correlation: one constant in every draw, or any of a sample of one
         distinct draw.
     correlated_pairs : list[CorrelatedPair]
@@ -37273,7 +37275,9 @@ class ParameterSample(ResultModel):
 
         With weights ``w`` that sum to 1 it is
         ``Σ wᵢ(xᵢ − x̄)(yᵢ − ȳ) / (1 − Σ wᵢ²)``: with equal weights, the
-        sample covariance. It is NaN for a sample of one effective draw.
+        sample covariance. It is NaN for a sample of one effective draw. It is
+        symmetric, and 0 for a parameter of one value in every draw, whatever
+        the weights.
 
         Returns
         -------
@@ -37286,10 +37290,16 @@ class ParameterSample(ResultModel):
         """
         The weighted correlation matrix, in the order of `names`.
 
+        It is symmetric, in [-1, 1] and the same, to rounding, in any units of
+        each parameter.
+
         Returns
         -------
         list[list[float]]
-            One row per name; NaN for a parameter with no spread.
+            One row per name, with 1 on the diagonal of a parameter that
+            spreads; NaN for a parameter with no spread or a variance that
+            overflows (a spread above about 1e154), or any of a sample of one
+            effective draw.
         """
         return self._rust.correlation()
 
@@ -37590,7 +37600,7 @@ covariance() -> list[list[float]]
 
 The weighted covariance matrix, in the order of `names`.
 
-With weights `w` that sum to 1 it is `Σ wᵢ(xᵢ − x̄)(yᵢ − ȳ) / (1 − Σ wᵢ²)`: with equal weights, the sample covariance. It is NaN for a sample of one effective draw.
+With weights `w` that sum to 1 it is `Σ wᵢ(xᵢ − x̄)(yᵢ − ȳ) / (1 − Σ wᵢ²)`: with equal weights, the sample covariance. It is NaN for a sample of one effective draw. It is symmetric, and 0 for a parameter of one value in every draw, whatever the weights.
 
 Returns:
 
@@ -37607,7 +37617,9 @@ def covariance(self) -> list[list[float]]:
 
     With weights ``w`` that sum to 1 it is
     ``Σ wᵢ(xᵢ − x̄)(yᵢ − ȳ) / (1 − Σ wᵢ²)``: with equal weights, the
-    sample covariance. It is NaN for a sample of one effective draw.
+    sample covariance. It is NaN for a sample of one effective draw. It is
+    symmetric, and 0 for a parameter of one value in every draw, whatever
+    the weights.
 
     Returns
     -------
@@ -37625,11 +37637,13 @@ correlation() -> list[list[float]]
 
 The weighted correlation matrix, in the order of `names`.
 
+It is symmetric, in [-1, 1] and the same, to rounding, in any units of each parameter.
+
 Returns:
 
-| Type                | Description                                           |
-| ------------------- | ----------------------------------------------------- |
-| `list[list[float]]` | One row per name; NaN for a parameter with no spread. |
+| Type                | Description                                                                                                                                                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list[list[float]]` | One row per name, with 1 on the diagonal of a parameter that spreads; NaN for a parameter with no spread or a variance that overflows (a spread above about 1e154), or any of a sample of one effective draw. |
 
 Source code in `commol/uncertainty/sample.py`
 
@@ -37638,10 +37652,16 @@ def correlation(self) -> list[list[float]]:
     """
     The weighted correlation matrix, in the order of `names`.
 
+    It is symmetric, in [-1, 1] and the same, to rounding, in any units of
+    each parameter.
+
     Returns
     -------
     list[list[float]]
-        One row per name; NaN for a parameter with no spread.
+        One row per name, with 1 on the diagonal of a parameter that
+        spreads; NaN for a parameter with no spread or a variance that
+        overflows (a spread above about 1e154), or any of a sample of one
+        effective draw.
     """
     return self._rust.correlation()
 ```
@@ -41489,6 +41509,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - A prediction, a scaled derivative or the estimated error of a scaled derivative that is not finite at a point, such as a difference of finite runs that overflows, raises a `RuntimeError` from `StructuralRank` and `Collinearity` that names the point, the observation and, for a derivative or an error, the parameter; so does a norm of the errors, the threshold of the rank, above the largest number. Before, `StructuralRank` gave a rank of 0 and the verdict `non_identifiable` with one parameter, and a `PanicException` of the SVD (`Singular value was NaN`) with two; `Collinearity` gave every pair an infinite index, so each of its parameters was `poorly_determined`. At the tighter accuracy of an ODE solver, such a point is left in `unchecked`, as a run that fails there; `unchecked` now reads "a point could not be evaluated". Finite sensitivities whose squares are above the largest number, from about `10¹⁵⁴`, keep their rank and indices: the norms of the errors and of the columns no longer overflow, which gave a rank of 0 and infinite indices, and the scale of an observed series of values above about `10¹⁵⁴` is no longer infinite, which made every scaled entry of its rows 0. The scaled derivatives read `J · (θ̃/s)`, so a finite result is no longer refused, or 0, when `J · θ̃` alone leaves the range. Norms and scales of ordinary size keep their bits. See [Limits](https://munqu.github.io/commol/latest/guide/uncertainty/identifiability/#limits). In Rust, `SensitivitySource` has the required method `observed_data`, the observations it differentiates, which names the observation of an entry, and `commol_statistics::linear_algebra::norm` is new.
 - `LocalResult.delta_band` reads a standard deviation below the largest number as finite: it reads `√(g Σ gᵀ)` in powers of two of the units of each parameter. Before, the variance overflowed, from a standard deviation of about `10¹⁵⁴` or a derivative whose square is above the largest number, and the band was `[-inf, inf]`. An end beyond the largest number is infinite. An output, or its derivative on either scale, that is not finite at a position raises a `RuntimeError` that names the output, the position and the parameter, and a covariance that is not finite, as one read back from JSON, a `ValueError`; before, the band was `[-inf, inf]`, NaN or of width 0 with no message. See [Laplace approximation and the delta method](https://munqu.github.io/commol/latest/guide/uncertainty/local/#laplace-approximation-and-the-delta-method).
+- `SampleIdentifiability` gives each correlation in [-1, 1], the same, to rounding, in any units of the parameters: it divides a covariance by the product of the two standard deviations, and clamps the rounding past ±1. Before, it divided by `√(Var_j · Var_k)`, a product that overflowed or underflowed when the variances did not. A perfect ridge with values of 1e80 had a correlation of 0 and both parameters read `determined`; with values of 1e-85, or in draws of log weight about −380, the correlation was ±inf. In one example, a parameter at 0.1 in 50 draws and at 0.25 in one more, its diagonal left 1 when that draw had a log weight below about −347 (0.965 at −364), was `inf` from about −365 to −737, and its correlation with another parameter was `NaN` from about −734; it now reads 1 and a correlation in [-1, 1]. A parameter whose weighted variance overflows, with draws that spread by more than about 1e154, raises a `ValueError`. See [A sample](https://munqu.github.io/commol/latest/guide/uncertainty/identifiability/#a-sample).
+- A note of the curvature reads the scale of an entry as `√H_jj · √H_kk`. Before, `√(H_jj · H_kk)` overflowed for a diagonal above about 1.3e154 in the units of its step, which the Hessian of one model reaches with observations of about 1e75 times their sd: an error of that diagonal above 1 % gave no note. Below about 2e-162 the product underflowed to 0, and any error gave a note of more than 100%. See [The curvature and the unbounded scale](https://munqu.github.io/commol/latest/guide/uncertainty/local/#the-curvature-and-the-unbounded-scale).
+- `ParameterSample.covariance()` is symmetric, and 0 for a parameter of one value whatever the weights; `ParameterSample.correlation()` is symmetric, in [-1, 1], with 1 on the diagonal of a parameter that spreads and NaN for one that does not or whose variance overflows. Before, rounding gave correlations such as `-1.0000000000000004` on one side of the diagonal and `-1.0000000000000002` on the other, diagonals of `0.9999999999999998` or `1.0000000000000002`, and a parameter of one value whose weighted mean rounds (0.1 in 10 equal draws) had a variance of about 2e-33, a diagonal of 1 and correlations of about 1e-15 in place of NaN. The weighted covariance centres each series by its value at the draw of largest weight before its mean, as `SampleIdentifiability` does, and the two correlations are one function. Two methods that read it change with it. A conformal method with `score="spread"` whose predictions at a point are all equal, such as a fixed initial state at 0, raises the `ValueError` of a spread that is not positive; before, in many samples such a point got a spread of rounding, of order 1e-16 to 1e-14 of the value. An SMC method whose particles hold one value of a parameter raises the `RuntimeError` of particles with no spread; before, they often moved by steps of rounding and stayed in place. The partial rank correlations of `PRCC` change in their last digits. See [The parameter sample](https://munqu.github.io/commol/latest/guide/uncertainty/#the-parameter-sample).
+- `series_dependence` and `residual_dependence` read a series of one value as constant whatever the value: each series is centred by one of its values before its mean. Before, a mean that rounds (0.1 in 10 values) left deviations of about 1e-17, which the standardization took to the size of the others: the series had autocorrelations of 1.0 and a `tau` of 19 in place of the `tau_reason` "its values are constant". The correlation of two series is None where one of them holds one value over the positions they share; before, it was about 1e-17. See [The statistics of a series](https://munqu.github.io/commol/latest/guide/uncertainty/dependence/#the-statistics-of-a-series).
 - The finite differences give a derivative of 0, with the rounding of its runs as its error, to an output that equals its value at the point in both runs of one side of a central difference: the output is flat there. A count of 0 whose mean is held at 0 on one side of the fit, and rises within `2h` on the other, made every local approximation and `InformationMatchingEta` fail with a curvature that is not finite, from the half slope of the other side. With an onset at `a`, `x = max(0, t − a)³`, a Poisson count of 0 at `t = 1` and `a = 1 + h/2`, the derivative at 1 was `-8.3e-11`. The structural rank and the collinearity read the same derivatives. The `RuntimeError` of a curvature that is not finite now names the observation, the parameter and the derivative of the mean on the edge, and says that the model gives means beyond the edge next to the fit or that the mean is not differentiable there. See [The curvature and the unbounded scale](https://munqu.github.io/commol/latest/guide/uncertainty/local/#the-curvature-and-the-unbounded-scale) (#616).
 - `Laplace`, `Sandwich` and `LaplaceMixture` note each bound less than 3 sd from the fit, on the scale of the parameters, with the sd of the distribution that is drawn: the sandwich reads its own covariance, and its Student t as the normal of the same mass past the bound. The note names the parameter, the bound and the distance in sd, and is logged as a warning; the note of the mixture says that its importance weights correct the skew as far as `k_hat` says. The draws of `Laplace` and `Sandwich`, mapped back from the unbounded scale, are skewed there: with a fit of sd 0.2 at 10 and a bound at `10 · (1 + 1e-3)`, the 90 % interval of the draws of `Laplace` ran from `3e-11` to `10.01`, with no note. A fit is refused only on its bound, as before. `InformationMatchingEta` reads its curvature on the scale of the parameters, so it gives `η` for a fit on its bound too, where it raised a `ValueError`; the scores of a fit that a bound cuts do not sum to 0, so `η` comes out too small there. See [The curvature and the unbounded scale](https://munqu.github.io/commol/latest/guide/uncertainty/local/#the-curvature-and-the-unbounded-scale).
 - `Sandwich` reads its factor and its degrees of freedom from the curvature of each block, so a block with no curvature, such as a window of observations that carry no information, counts for nothing, and a parameter read in few blocks gets wide enough intervals. Before, a block of observations with no information counted as one that reads the parameters: two blocks with curvature and two without, for two parameters, gave a correlation of `−0.9999994`, and a parameter read in 2 of 8 blocks had intervals of 90 % that covered about 61 %, as every parameter read a t of `blocks − 1`. A sandwich with no more blocks with curvature than parameters (a block that holds more than `10⁻¹⁰` of the curvature), with blocks that each hold all the curvature of a parameter, or with block scores of rank below the parameters, which gave draws of correlation 1, is refused with a message that suggests another block length. The rank holds for a fit an optimizer returns: each block's scores are read after one step to the zero of their sum, so the covariance does not follow the error of the fit. `LocalResult.delta_band` of a sandwich gives each output at each position the degrees of freedom of its own direction. See [Sandwich](https://munqu.github.io/commol/latest/guide/uncertainty/local/#sandwich).

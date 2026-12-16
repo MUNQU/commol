@@ -137,9 +137,9 @@ Attributes:
 
 Raises:
 
-| Type         | Description                                                                                                                                    |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValueError` | When the analysis runs, if log_parameters names a parameter the sample does not hold, one with a lower bound below 0, or one with a draw at 0. |
+| Type         | Description                                                                                                                                                                                                                                              |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValueError` | When the analysis runs, if log_parameters names a parameter the sample does not hold, one with a lower bound below 0, or one with a draw at 0; or if the weighted variance of a parameter overflows, as with draws that spread by more than about 1e154. |
 
 Source code in `commol/identifiability/methods.py`
 
@@ -199,7 +199,8 @@ class SampleIdentifiability(
     ValueError
         When the analysis runs, if `log_parameters` names a parameter the
         sample does not hold, one with a lower bound below 0, or one with a
-        draw at 0.
+        draw at 0; or if the weighted variance of a parameter overflows, as
+        with draws that spread by more than about 1e154.
     """
 
     _runner = staticmethod(run_sample_identifiability)
@@ -1127,8 +1128,9 @@ class SampleSection(_FrozenResult):
         on a value, and 1 for a parameter constant in every draw, which the
         sample did not explore.
     correlation : dict[str, dict[str, float | None]]
-        The weighted correlation matrix, on the scale of each parameter; None
-        with a parameter whose weighted variance is 0, which has no
+        The weighted correlation matrix, on the scale of each parameter, in
+        [-1, 1] and the same, to rounding, in any units of each parameter;
+        None with a parameter whose weighted variance is 0, which has no
         correlation: one constant in every draw, or any of a sample of one
         distinct draw.
     correlated_pairs : list[CorrelatedPair]

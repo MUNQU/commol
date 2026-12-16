@@ -185,7 +185,9 @@ class ParameterSample(ResultModel):
 
         With weights ``w`` that sum to 1 it is
         ``Σ wᵢ(xᵢ − x̄)(yᵢ − ȳ) / (1 − Σ wᵢ²)``: with equal weights, the
-        sample covariance. It is NaN for a sample of one effective draw.
+        sample covariance. It is NaN for a sample of one effective draw. It is
+        symmetric, and 0 for a parameter of one value in every draw, whatever
+        the weights.
 
         Returns
         -------
@@ -198,10 +200,16 @@ class ParameterSample(ResultModel):
         """
         The weighted correlation matrix, in the order of `names`.
 
+        It is symmetric, in [-1, 1] and the same, to rounding, in any units of
+        each parameter.
+
         Returns
         -------
         list[list[float]]
-            One row per name; NaN for a parameter with no spread.
+            One row per name, with 1 on the diagonal of a parameter that
+            spreads; NaN for a parameter with no spread or a variance that
+            overflows (a spread above about 1e154), or any of a sample of one
+            effective draw.
         """
         return self._rust.correlation()
 
@@ -502,7 +510,7 @@ covariance() -> list[list[float]]
 
 The weighted covariance matrix, in the order of `names`.
 
-With weights `w` that sum to 1 it is `Σ wᵢ(xᵢ − x̄)(yᵢ − ȳ) / (1 − Σ wᵢ²)`: with equal weights, the sample covariance. It is NaN for a sample of one effective draw.
+With weights `w` that sum to 1 it is `Σ wᵢ(xᵢ − x̄)(yᵢ − ȳ) / (1 − Σ wᵢ²)`: with equal weights, the sample covariance. It is NaN for a sample of one effective draw. It is symmetric, and 0 for a parameter of one value in every draw, whatever the weights.
 
 Returns:
 
@@ -519,7 +527,9 @@ def covariance(self) -> list[list[float]]:
 
     With weights ``w`` that sum to 1 it is
     ``Σ wᵢ(xᵢ − x̄)(yᵢ − ȳ) / (1 − Σ wᵢ²)``: with equal weights, the
-    sample covariance. It is NaN for a sample of one effective draw.
+    sample covariance. It is NaN for a sample of one effective draw. It is
+    symmetric, and 0 for a parameter of one value in every draw, whatever
+    the weights.
 
     Returns
     -------
@@ -537,11 +547,13 @@ correlation() -> list[list[float]]
 
 The weighted correlation matrix, in the order of `names`.
 
+It is symmetric, in [-1, 1] and the same, to rounding, in any units of each parameter.
+
 Returns:
 
-| Type                | Description                                           |
-| ------------------- | ----------------------------------------------------- |
-| `list[list[float]]` | One row per name; NaN for a parameter with no spread. |
+| Type                | Description                                                                                                                                                                                                   |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list[list[float]]` | One row per name, with 1 on the diagonal of a parameter that spreads; NaN for a parameter with no spread or a variance that overflows (a spread above about 1e154), or any of a sample of one effective draw. |
 
 Source code in `commol/uncertainty/sample.py`
 
@@ -550,10 +562,16 @@ def correlation(self) -> list[list[float]]:
     """
     The weighted correlation matrix, in the order of `names`.
 
+    It is symmetric, in [-1, 1] and the same, to rounding, in any units of
+    each parameter.
+
     Returns
     -------
     list[list[float]]
-        One row per name; NaN for a parameter with no spread.
+        One row per name, with 1 on the diagonal of a parameter that
+        spreads; NaN for a parameter with no spread or a variance that
+        overflows (a spread above about 1e154), or any of a sample of one
+        effective draw.
     """
     return self._rust.correlation()
 ```
