@@ -222,6 +222,7 @@ nav:
               - Optimizers: codebase/decisions/optimizers.md
               - Uncertainty: codebase/decisions/uncertainty.md
               - Identifiability: codebase/decisions/identifiability.md
+              - Identifiability from a Sample: codebase/decisions/sample-identifiability.md
               - Finite differences: codebase/decisions/finite-differences.md
               - Finite sensitivities: codebase/decisions/finite-sensitivities.md
               - Sensitivity Analysis: codebase/decisions/sensitivity.md

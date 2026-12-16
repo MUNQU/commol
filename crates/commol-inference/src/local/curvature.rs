@@ -42,7 +42,7 @@ use crate::sensitivity::{
 use crate::transform::{Scale, Transform};
 
 /// An entry of the curvature is reported when its estimated error is above
-/// this share of `√(H_jj · H_kk)`, the scale of its row and column.
+/// this share of `√H_jj · √H_kk`, the scale of its row and column.
 const UNCERTAIN_ENTRY: f64 = 0.01;
 
 /// The largest `H_jj h_j²` of a step `h_j` of the Hessian on the unbounded
@@ -646,16 +646,18 @@ fn units(terms: &[TermDerivatives], first_arguments: &[usize], arguments: &Matri
 
 /// The entries of the curvature `matrix`, of errors `errors`, both in the
 /// same units, whose error is not small, in words: the share of the error,
-/// which is the same in any units.
+/// which is the same in any units. The scale of an entry is the product of
+/// the roots of its two diagonals, which lies between them, so it neither
+/// overflows nor underflows when they do not.
 fn notes(names: &[String], matrix: &Matrix, errors: &Matrix) -> Vec<String> {
     let mut notes = Vec::new();
     for j in 0..names.len() {
         for k in j..names.len() {
-            let size = (matrix[(j, j)] * matrix[(k, k)]).abs().sqrt();
+            let size = matrix[(j, j)].abs().sqrt() * matrix[(k, k)].abs().sqrt();
             let error = errors[(j, k)];
             if error > UNCERTAIN_ENTRY * size {
                 let share = if error <= size {
-                    format!("{:.1}%", 100.0 * error / size)
+                    format!("{:.1}%", 100.0 * (error / size))
                 } else {
                     "more than 100%".to_string()
                 };
@@ -722,4 +724,34 @@ fn symmetric(sums: &DMatrix<CompensatedSum>) -> Matrix {
             sum.value()
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_note_reads_a_diagonal_whose_square_overflows_or_underflows() {
+        // A Hessian of b of order 1e200 in the units of its step, as
+        // observations of a large scale give, with an error of 10 % of it:
+        // its square overflows. Then one of 1e-200, whose square underflows,
+        // with an error of 0.001 %; then an error of 6e306, which a hundred
+        // times overflows.
+        let names = vec!["a".to_string(), "b".to_string()];
+        let of = |b: f64, error: f64| {
+            let matrix = Matrix::from_row_slice(2, 2, &[1.0, 0.0, 0.0, b]);
+            let errors = Matrix::from_row_slice(2, 2, &[0.0, 0.0, 0.0, error]);
+            notes(&names, &matrix, &errors)
+        };
+        let note = |share: &str| {
+            format!(
+                "The curvature of ('b', 'b') has an estimated error of {share} of the scale \
+                 of its row and column"
+            )
+        };
+
+        assert_eq!(of(1e200, 1e199), [note("10.0%")]);
+        assert!(of(1e-200, 1e-205).is_empty());
+        assert_eq!(of(1e307, 6e306), [note("60.0%")]);
+    }
 }

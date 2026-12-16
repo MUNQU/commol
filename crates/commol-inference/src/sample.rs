@@ -154,18 +154,11 @@ impl ParameterSample {
             .collect()
     }
 
-    /// The weighted covariance matrix ([`statistics::covariance`]).
+    /// The weighted covariance matrix ([`statistics::covariance_matrix`]),
+    /// symmetric bit for bit.
     pub fn covariance(&self) -> Vec<Vec<f64>> {
         let columns: Vec<Vec<f64>> = (0..self.names.len()).map(|i| self.column(i)).collect();
-        columns
-            .iter()
-            .map(|x| {
-                columns
-                    .iter()
-                    .map(|y| statistics::covariance(x, y, &self.weights))
-                    .collect()
-            })
-            .collect()
+        statistics::covariance_matrix(&columns, &self.weights)
     }
 
     /// The weighted standard deviation of each parameter: the square root
@@ -177,20 +170,14 @@ impl ParameterSample {
             .collect()
     }
 
-    /// The weighted correlation matrix. An entry of a parameter with no
-    /// spread is NaN.
+    /// The weighted correlation matrix ([`statistics::correlation`]):
+    /// symmetric, in [-1, 1], with 1 on the diagonal of a parameter that
+    /// spreads. An entry of a parameter with no spread or a variance that
+    /// overflows, or of a sample of one effective draw, is NaN.
     pub fn correlation(&self) -> Vec<Vec<f64>> {
-        let covariance = self.covariance();
-        let sd = self.standard_deviations();
-        covariance
-            .iter()
-            .enumerate()
-            .map(|(i, row)| {
-                row.iter()
-                    .enumerate()
-                    .map(|(j, c)| c / (sd[i] * sd[j]))
-                    .collect()
-            })
+        statistics::correlation(&self.covariance())
+            .into_iter()
+            .map(|row| row.into_iter().map(|r| r.unwrap_or(f64::NAN)).collect())
             .collect()
     }
 

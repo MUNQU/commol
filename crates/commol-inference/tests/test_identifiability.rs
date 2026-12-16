@@ -265,12 +265,18 @@ fn a_sample_gives_the_verdict_of_each_parameter() {
 
 #[test]
 fn a_correlation_equal_to_the_threshold_is_not_above_it() {
-    // Centered columns with Σxy = 1 and Σx² = Σy² = 2: r = 1/2.
+    // Centred columns with Σxy = 1 and Σx² = Σy² = 2: r = 1/2, to rounding,
+    // and the threshold is that r.
     let x = vec![0.75, 0.25, 0.5, 0.5];
     let y = vec![0.75, 0.5, 0.25, 0.5];
-    let result = sample_identifiability(&sample(&[x, y]), &bounds(0.5), 0).unwrap();
+    let of = |threshold: f64| {
+        sample_identifiability(&sample(&[x.clone(), y.clone()]), &bounds(threshold), 0).unwrap()
+    };
+    let r = of(0.9).correlation[0][1].unwrap();
+    assert!((r - 0.5).abs() < 1e-15, "{r}");
+    let result = of(r);
 
-    assert_eq!(result.correlation[0][1], Some(0.5));
+    assert_eq!(result.correlation[0][1], Some(r));
     assert!(result.correlated_pairs.is_empty());
 }
 
@@ -2040,6 +2046,51 @@ fn the_directions_do_not_depend_on_units() {
     assert_eq!(second.directions.len(), 2);
     for (d, e) in first.directions.iter().zip(&second.directions) {
         assert!((d.contraction - e.contraction).abs() < 1e-9, "{d:?} {e:?}");
+    }
+}
+
+#[test]
+fn the_correlation_does_not_depend_on_units() {
+    // A ridge, a + b = 1, and a copy of a, in units where the product of two
+    // variances underflows (1e-85) or overflows (1e80), and in units of a
+    // power of 2, which change no digit. The copy has the covariance of a
+    // itself, which rounding can put above the product of the standard
+    // deviations. At 1e160 the variances themselves overflow.
+    let mut generator = Generator::from_seed(13);
+    let a = draws(500, &mut generator, |g| truncated(g, 0.5, 0.1, (0.0, 1.0)));
+    let b: Vec<f64> = a.iter().map(|x| 1.0 - x).collect();
+    let at = |scale: f64| {
+        let columns: Vec<Vec<f64>> = [&a, &b, &a]
+            .iter()
+            .map(|column| column.iter().map(|x| scale * x).collect())
+            .collect();
+        let sample = sample_on(&columns, &[(0.0, scale); 3]);
+        sample_identifiability(&sample, &bounds(0.9), 0)
+    };
+    let first = at(1.0).unwrap();
+
+    for scale in [2f64.powi(-400), 2f64.powi(400)] {
+        assert_eq!(at(scale).unwrap().correlation, first.correlation, "{scale}");
+    }
+    let error = at(1e160).unwrap_err().to_string();
+    assert!(
+        error.contains("The weighted variance of parameter 'p0' is inf"),
+        "{error}"
+    );
+    for scale in [1e-85, 1e80] {
+        let result = at(scale).unwrap();
+        for j in 0..3 {
+            assert_eq!(result.correlation[j][j], Some(1.0), "{scale}");
+            for k in 0..3 {
+                let r = result.correlation[j][k].unwrap();
+                let expected = first.correlation[j][k].unwrap();
+                assert!(
+                    r.abs() <= 1.0 && (r - expected).abs() < 1e-12,
+                    "{scale}: {j}, {k}: {r} against {expected}"
+                );
+            }
+        }
+        assert_eq!(result.correlated_pairs.len(), 3, "{scale}");
     }
 }
 

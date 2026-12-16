@@ -116,7 +116,7 @@ smaller curvature. When that step is within the rounding of `θ` or of the
 predictions of the model at the fit, `"hessian"` raises a `RuntimeError` that
 says the curvature of the parameter is too large for the Hessian. Each entry of
 either curvature has an estimated error. An entry whose error is above 1 % of
-`√(H_jj · H_kk)` is listed in `notes` and logged as a warning. The error is
+`√H_jj · √H_kk` is listed in `notes` and logged as a warning. The error is
 read as a share of a correlation: an off-diagonal entry near 0 is compared with
 the diagonal of its row and column, not with its own size. A note changes no
 result. A share above 100 % says that the entry, and any covariance that reads

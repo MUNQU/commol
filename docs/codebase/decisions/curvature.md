@@ -49,7 +49,7 @@ argmin fork, with steps `δ^{1/4} · dθ/du` (`δ^{1/4} · max(|θ|, 1)` with no
 bound), `δ` the output accuracy of the engine, so `θ ± 2h` stays inside the
 bounds ([shorter](#the-steps-of-the-hessian-keep-the-objective-a-number) for
 a large curvature). Each entry of either carries an estimated error; an entry
-above 1 % of `√(H_jj H_kk)` is a note. The threshold measures the error on the
+above 1 % of `√H_jj · √H_kk` is a note. The threshold measures the error on the
 scale of a correlation, so an off-diagonal entry near 0 is judged against its
 row and column; a note changes no result. The note gives the share only, read in
 the [units of the parameters](#the-curvature-is-kept-in-units-of-its-parameters),
@@ -68,7 +68,7 @@ words a share above 100 % as that.
 `crates/commol-inference/tests/test_local.rs::a_hessian_keeps_the_scores_and_the_blocks_of_gauss_newton`,
 `crates/commol-calibration/tests/test_likelihood.rs::fisher_information_of_each_model_has_its_closed_form`,
 `tests/uncertainty/test_local.py::TestCurvature::test_an_uncertain_curvature_is_noted`,
-`tests/uncertainty/test_local.py::TestCurvature::test_an_error_above_the_scale_of_its_entry_is_noted_as_such`.
+`tests/uncertainty/test_local.py::TestCurvature::test_an_error_above_the_scale_of_its_entry_is_noted_as_such`, `crates/commol-inference/src/local/curvature.rs::a_note_reads_a_diagonal_whose_square_overflows_or_underflows`, `tests/uncertainty/test_hessian_steps.py::test_a_note_of_the_hessian_does_not_depend_on_the_units`.
 
 ## The steps of the Hessian keep the objective a number
 

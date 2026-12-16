@@ -119,6 +119,30 @@ def test_series_that_have_no_statistics_say_why() -> None:
     assert result.correlations[0].correlation is None
 
 
+def test_a_series_of_one_value_is_constant_whatever_its_mean() -> None:
+    # Ten values of 0.1, whose mean rounds; and a, at 0.1 on the six
+    # positions it shares with b.
+    observations = [
+        *_points("flat", list(range(10))),
+        *_points("a", list(range(11))),
+        *_points("b", list(range(5, 11))),
+    ]
+    values = (
+        [0.1] * 10
+        + [1.0, 2.0, 4.0, 3.0, 5.0]
+        + [0.1] * 6
+        + [0.4, 0.9, 0.2, 0.6, 0.3, 0.8]
+    )
+
+    result = _values(values, observations)
+
+    flat = result.series[0]
+    assert (flat.tau, flat.tau_reason) == (None, "its values are constant")
+    assert flat.correlations == [None, None]
+    correlations = {(c.first, c.second): c.correlation for c in result.correlations}
+    assert correlations == {("flat", "a"): None, ("flat", "b"): None, ("a", "b"): None}
+
+
 def test_any_values_of_one_set() -> None:
     # Centered: −2.5, −1.5, 0.5, −0.5, 1.5, 2.5.
     observations = _points("x", [0, 1, 2, 3, 4, 5])

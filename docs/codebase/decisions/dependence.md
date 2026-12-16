@@ -11,6 +11,7 @@ who decides the largest lag and the length of a block.
 read the values of each series on the grid of its smallest spacing, each lag
 over its pairs, with the robust portmanteau `Q̃` and the `τ` of Geyer's
 initial monotone sequence (`crates/commol-statistics/src/dependence.rs`).
+Each series is centred as a column of a sample, so one value reads as constant.
 The law of their statistics depends on where the residuals come from, so
 `residual_dependence` takes a required `reference`, one class per member:
 `AtParameters(replicates)` draws data at the parameters of the draw with no

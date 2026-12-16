@@ -167,7 +167,7 @@ unweighted statistic.
 | Member | Returns |
 |---|---|
 | `mean()` | The weighted mean of each parameter |
-| `covariance()`, `correlation()` | Weighted matrices, in the order of `names`; with equal weights, NumPy's `cov` and `corrcoef` |
+| `covariance()`, `correlation()` | Weighted matrices, symmetric, in the order of `names`; with equal weights, NumPy's `cov` and `corrcoef`. A parameter of one value has a variance of 0 and correlations of NaN, as has one whose variance overflows (a spread above about 1e154); a sample of one effective draw has a covariance and correlations of NaN. The others have correlations in [-1, 1], 1 on the diagonal |
 | `quantiles(levels)`, `interval(confidence_level)` | Weighted quantiles by [the one convention](#the-one-quantile) |
 | `effective_size` | Kish's effective sample size, `1 / Σ wᵢ²` (a property) |
 | `draws()` | One `{name: value}` mapping per draw |

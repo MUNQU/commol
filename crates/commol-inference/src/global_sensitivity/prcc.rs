@@ -184,11 +184,11 @@ fn weighted_ranks(values: &[f64], weights: &[f64]) -> Vec<f64> {
     ranks
 }
 
-/// The weighted covariance matrix of the columns ([`statistics::covariance`]).
+/// The weighted covariance matrix of the columns
+/// ([`statistics::covariance_matrix`]).
 fn covariance(columns: &[Vec<f64>], weights: &[f64]) -> DMatrix<f64> {
-    DMatrix::from_fn(columns.len(), columns.len(), |a, b| {
-        statistics::covariance(&columns[a], &columns[b], weights)
-    })
+    let matrix = statistics::covariance_matrix(columns, weights);
+    DMatrix::from_fn(columns.len(), columns.len(), |a, b| matrix[a][b])
 }
 
 /// The two-sided p-value of a partial correlation `r` with `freedom`

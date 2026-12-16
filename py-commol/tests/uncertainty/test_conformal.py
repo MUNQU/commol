@@ -193,6 +193,29 @@ class TestScores:
         with pytest.raises(ValueError, match="give a sample"):
             calibrator.uncertainty(method)
 
+    def test_the_spread_score_refuses_a_point_where_the_draws_agree(self) -> None:
+        # A starts at 1e6 in every draw, so its predictions at 0 have a spread
+        # of exactly 0, which the score would divide by. In 30 draws their
+        # weighted mean rounds.
+        calibrator = flow_calibrator(_amounts(range(1, 21), 1), windowed=False)
+        sample = ParameterSample.equally_weighted(
+            ["c"],
+            [(0.0, 50.0)],
+            [[9.9 + 0.01 * i] for i in range(30)],
+            SampleMethod(name="test"),
+        )
+        method = SplitConformal(
+            calibration_data=_held_out(range(21, 41), 2, output="A"),
+            score="spread",
+            by="series",
+            confidence_level=0.9,
+            positions=[0.0, 45.0],
+            sample=sample,
+        )
+
+        with pytest.raises(ValueError, match="at 0 is 0; score=.* positive spread"):
+            calibrator.uncertainty(method)
+
     def test_rolling_origins_have_no_spread(self) -> None:
         settings = _variant_settings()[RollingConformal]
 

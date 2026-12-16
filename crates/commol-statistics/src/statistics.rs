@@ -1,5 +1,6 @@
 //! Weighted statistics of a sample: the one quantile convention of commol,
-//! and the weighted mean, covariance, summary and effective size.
+//! and the weighted mean, covariance, correlation, summary and effective
+//! size.
 //!
 //! # The quantile
 //!
@@ -209,20 +210,88 @@ pub fn summary(
     })
 }
 
+/// The deviations of `values` from their weighted mean, exactly 0 for a
+/// series of one value whatever its weights. The series is centred by its
+/// value at the member of largest weight (the last of those that tie) and
+/// then by the weighted mean of what is left. That member is one the mean
+/// reads, so an outlier of negligible weight takes no digit from the others.
+///
+/// # Panics
+///
+/// Panics when `values` and `weights` differ in length.
+pub fn centred(values: &[f64], weights: &[f64]) -> Vec<f64> {
+    assert_eq!(
+        values.len(),
+        weights.len(),
+        "a series has one weight per member"
+    );
+    let pivot = weights
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.total_cmp(b.1))
+        .map_or(0.0, |(i, _)| values[i]);
+    let shifted: Vec<f64> = values.iter().map(|v| v - pivot).collect();
+    let centre = mean(&shifted, weights);
+    shifted.iter().map(|v| v - centre).collect()
+}
+
 /// The weighted covariance of two series, with the correction of
 /// reliability weights: `Σ wᵢ(xᵢ − x̄)(yᵢ − ȳ) / (1 − Σ wᵢ²)` for weights
 /// that sum to 1. With equal weights it is the sample covariance (divisor
 /// `n − 1`). It is NaN for a sample of one effective member.
+///
+/// Each series is centred by [`centred`], so a series of one value has a
+/// covariance of exactly 0 whatever its weights. Each weight multiplies the
+/// product of the two deviations, which is exact for small integers such as
+/// ranks; when that product overflows, it multiplies the deviation of larger
+/// magnitude first and then the other. A term overflows only when its value
+/// does, and the covariance is the same, bit for bit, for `x` and `y` in
+/// either order.
+///
+/// # Panics
+///
+/// Panics when a series and `weights` differ in length.
 pub fn covariance(x: &[f64], y: &[f64], weights: &[f64]) -> f64 {
-    let total: f64 = weights.iter().sum();
-    let mean_x = mean(x, weights);
-    let mean_y = mean(y, weights);
-    let sum_squares: f64 = weights.iter().map(|w| (w / total).powi(2)).sum();
-    let product: f64 = x
+    centred_covariance(&centred(x, weights), &centred(y, weights), weights)
+}
+
+/// The weighted covariance matrix of `columns` ([`covariance`]), with each
+/// column centred once.
+///
+/// # Panics
+///
+/// Panics when a column and `weights` differ in length.
+pub fn covariance_matrix(columns: &[Vec<f64>], weights: &[f64]) -> Vec<Vec<f64>> {
+    let centred: Vec<Vec<f64>> = columns.iter().map(|c| centred(c, weights)).collect();
+    centred
         .iter()
-        .zip(y)
+        .map(|a| {
+            centred
+                .iter()
+                .map(|b| centred_covariance(a, b, weights))
+                .collect()
+        })
+        .collect()
+}
+
+/// The [`covariance`] of two series already [`centred`].
+fn centred_covariance(a: &[f64], b: &[f64], weights: &[f64]) -> f64 {
+    let total: f64 = weights.iter().sum();
+    let sum_squares: f64 = weights.iter().map(|w| (w / total).powi(2)).sum();
+    let product: f64 = a
+        .iter()
+        .zip(b)
         .zip(weights)
-        .map(|((a, b), w)| (w / total) * (a - mean_x) * (b - mean_y))
+        .map(|((&a, &b), w)| {
+            let share = w / total;
+            let both = a * b;
+            if both.is_finite() {
+                share * both
+            } else {
+                let (small, large) = if a.abs() <= b.abs() { (a, b) } else { (b, a) };
+                (share * large) * small
+            }
+        })
         .sum();
     let correction = 1.0 - sum_squares;
     if correction > 0.0 {
@@ -230,6 +299,38 @@ pub fn covariance(x: &[f64], y: &[f64], weights: &[f64]) -> f64 {
     } else {
         f64::NAN
     }
+}
+
+/// The correlation matrix of the symmetric `covariance`, None with a column
+/// whose variance is not a positive finite number (0, infinite or NaN), and
+/// 1 on the diagonal of the others. An entry divides the covariance by the
+/// product of the two standard deviations, which lies between the two
+/// variances: it neither overflows nor underflows when they do not, so the
+/// matrix is the same, to rounding, in any units of each column. Rounding
+/// can take that ratio past ±1: by a few units in the last place, or by more
+/// when a variance is below the smallest normal number (2.2e-308) and has
+/// fewer digits. Each entry is clamped to [-1, 1].
+pub fn correlation(covariance: &[Vec<f64>]) -> Vec<Vec<Option<f64>>> {
+    let deviations: Vec<Option<f64>> = (0..covariance.len())
+        .map(|j| Some(covariance[j][j].sqrt()).filter(|d| d.is_finite() && *d > 0.0))
+        .collect();
+    covariance
+        .iter()
+        .enumerate()
+        .map(|(j, row)| {
+            row.iter()
+                .enumerate()
+                .map(|(k, &entry)| {
+                    let (dj, dk) = (deviations[j]?, deviations[k]?);
+                    Some(if j == k {
+                        1.0
+                    } else {
+                        (entry / (dj * dk)).clamp(-1.0, 1.0)
+                    })
+                })
+                .collect()
+        })
+        .collect()
 }
 
 /// Kish's effective sample size: `(Σ wᵢ)² / Σ wᵢ²`.
@@ -285,6 +386,102 @@ mod tests {
     #[test]
     fn the_covariance_of_one_effective_member_is_not_a_number() {
         assert!(covariance(&[1.0, 5.0], &[2.0, 7.0], &[1.0, 0.0]).is_nan());
+    }
+
+    /// `n` values on a ridge, `0.5 + 0.1 sin(3i)`, and their image `1 − x`.
+    fn ridge(n: usize) -> (Vec<f64>, Vec<f64>) {
+        let x: Vec<f64> = (0..n).map(|i| 0.5 + 0.1 * (3.0 * i as f64).sin()).collect();
+        let y = x.iter().map(|v| 1.0 - v).collect();
+        (x, y)
+    }
+
+    #[test]
+    fn a_series_of_one_value_has_a_covariance_of_zero() {
+        // 0.1 and 0.05 are values whose weighted mean rounds; one member has
+        // a negligible weight.
+        let (x, _) = ridge(50);
+        let equal = vec![0.02; 50];
+        let mut unequal: Vec<f64> = (0..50).map(|i| 1.0 + i as f64).collect();
+        unequal[7] = 1e-300;
+        for weights in [&equal, &unequal] {
+            for value in [0.1, 0.05] {
+                let constant = vec![value; 50];
+                assert_eq!(covariance(&constant, &constant, weights), 0.0);
+                assert_eq!(covariance(&constant, &x, weights), 0.0);
+            }
+        }
+    }
+
+    #[test]
+    fn the_covariance_is_the_same_in_either_order() {
+        for n in [10, 50, 100] {
+            let (x, y) = ridge(n);
+            let weights = vec![1.0 / n as f64; n];
+            assert_eq!(covariance(&x, &y, &weights), covariance(&y, &x, &weights));
+            let matrix = covariance_matrix(&[x.clone(), y.clone()], &weights);
+            assert_eq!(matrix[0][1], covariance(&x, &y, &weights));
+            assert_eq!(matrix[1][0], matrix[0][1]);
+        }
+    }
+
+    #[test]
+    fn an_outlier_overflows_no_term_of_the_covariance() {
+        // One of 1000 members at 2e154, whose square overflows: its variance
+        // is 2e154² / 1000. With a weight of 0 it changes nothing.
+        let mut outlier = vec![0.0; 1000];
+        outlier[999] = 2e154;
+        let variance = covariance(&outlier, &outlier, &[0.001; 1000]);
+        assert!((variance / 4e305 - 1.0).abs() < 1e-12, "{variance}");
+
+        let (x, _) = ridge(50);
+        let mut weights = vec![0.02; 50];
+        let with = [x.clone(), vec![2e154]].concat();
+        weights.push(0.0);
+        assert_eq!(
+            covariance(&with, &with, &weights),
+            covariance(&x, &x, &weights[..50])
+        );
+    }
+
+    #[test]
+    fn a_correlation_is_within_one_and_the_same_in_any_units() {
+        // A column, its copy and its image on a ridge, whose correlations of
+        // ±1 the rounding passes, and a column of no spread; then variances
+        // that are not finite. The product of two variances underflows at
+        // 1e-85 and overflows at 1e80.
+        let (x, y) = ridge(50);
+        let weights = vec![0.02; 50];
+        let at = |scale: f64| {
+            let columns: Vec<Vec<f64>> = [&x, &x, &y, &vec![0.5; 50]]
+                .iter()
+                .map(|column| column.iter().map(|v| scale * v).collect())
+                .collect();
+            let matrix: Vec<Vec<f64>> = columns
+                .iter()
+                .map(|a| columns.iter().map(|b| covariance(a, b, &weights)).collect())
+                .collect();
+            correlation(&matrix)
+        };
+        let first = at(1.0);
+
+        for scale in [1.0, 1e-85, 1e80] {
+            let found = at(scale);
+            for j in 0..3 {
+                assert_eq!(found[j][j], Some(1.0), "{scale}");
+                for k in 0..3 {
+                    let (r, expected) = (found[j][k].unwrap(), first[j][k].unwrap());
+                    assert!(r.abs() <= 1.0 && close(r, expected), "{scale}: {r}");
+                    assert_eq!(found[k][j], found[j][k]);
+                }
+                assert_eq!((found[3][j], found[j][3]), (None, None));
+            }
+            assert!(close(found[0][2].unwrap(), -1.0));
+            assert_eq!(found[3][3], None);
+        }
+        for variance in [f64::NAN, f64::INFINITY] {
+            let undefined = correlation(&[vec![variance, 0.0], vec![0.0, 1.0]]);
+            assert_eq!(undefined, [[None, None], [None, Some(1.0)]]);
+        }
     }
 
     fn close(a: f64, b: f64) -> bool {
