@@ -2114,6 +2114,8 @@ class PredictivePlot:
         prediction_intervals: "PredictionIntervalsData | None" = None,
         confidence_level: float = 0.95,
         axes: "Figure | None" = None,
+        band_keywords: dict[str, str | int | float | bool | None] | None = None,
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -2153,6 +2155,11 @@ class PredictivePlot:
             The level of the band, strictly between 0 and 1.
         axes : Figure | None
             A figure of commol to draw on, as in `ResultsPlot.series`.
+        band_keywords : dict[str, str | int | float | bool | None] | None
+            Passed to ``Axes.fill_between`` of the band of the model, such as
+            ``{"alpha": 0.15}``. The prediction intervals keep their style.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            The style of the observed points, as in `ResultsPlot.series`.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the line of the median.
 
@@ -2167,8 +2174,9 @@ class PredictivePlot:
             If an observation names an unknown output or factor; a
             `SeriesSum` of ``series`` has the label of an output, of a bin or
             accumulator id or of another sum, or sums an output twice; the
-            confidence level is out of range; or ``axes`` has no panel of a
-            series.
+            confidence level is out of range; ``axes`` has no panel of a
+            series; or `observed_keywords` hold ``label`` or are given with no
+            observed points.
         KeyError
             If an entry of ``series``, or a series of a `SeriesSum`, is
             neither an output nor a bin or accumulator id of the model.
@@ -2188,6 +2196,8 @@ class PredictivePlot:
             prediction_intervals=prediction_intervals,
             confidence_level=confidence_level,
             axes=axes,
+            band_keywords=band_keywords,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -2199,6 +2209,8 @@ class PredictivePlot:
         series: "list[str | SeriesSum] | None" = None,
         confidence_level: float = 0.95,
         axes: "Figure | None" = None,
+        band_keywords: dict[str, str | int | float | bool | None] | None = None,
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -2221,6 +2233,10 @@ class PredictivePlot:
             The level of the band, strictly between 0 and 1.
         axes : Figure | None
             A figure of commol to draw on, as in `ResultsPlot.series`.
+        band_keywords : dict[str, str | int | float | bool | None] | None
+            Passed to ``Axes.fill_between`` of the band, as in `series`.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            The style of the observed points, as in `ResultsPlot.series`.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the line of the median.
 
@@ -2237,8 +2253,9 @@ class PredictivePlot:
             a position or a window start the engine does not accept; a
             `SeriesSum` of ``series`` has the label of an output, of a bin or
             accumulator id or of another sum, or sums an output twice;
-            the confidence level is out of range; or ``axes`` has no panel of a
-            series.
+            the confidence level is out of range; ``axes`` has no panel of a
+            series; or `observed_keywords` hold ``label`` or are given with no
+            observed points.
         KeyError
             If an entry of ``series``, or a series of a `SeriesSum`, is
             neither an output nor a bin or accumulator id of the model.
@@ -2253,6 +2270,8 @@ class PredictivePlot:
             series=series,
             confidence_level=confidence_level,
             axes=axes,
+            band_keywords=band_keywords,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -2269,6 +2288,7 @@ class PredictivePlot:
         axes: "Figure | None" = None,
         window_style: Literal["steps", "points"] = "steps",
         band_keywords: dict[str, str | int | float | bool | None] | None = None,
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -2316,6 +2336,8 @@ class PredictivePlot:
         band_keywords : dict[str, str | int | float | bool | None] | None
             Passed to the band: to each rectangle of ``Axes.bar`` and to
             ``Axes.fill_between``, such as ``{"alpha": 0.15}``.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            The style of the observed points, as in `ResultsPlot.series`.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the steps (with ``"steps"``) or the
             markers (with ``"points"``) and the guide of the median.
@@ -2330,8 +2352,9 @@ class PredictivePlot:
         ValueError
             If there are no observations, an observation names an unknown
             output or factor, the confidence level is out of range,
-            ``axes`` has no panel of a label, or `window_style` is neither
-            ``"steps"`` nor ``"points"``.
+            ``axes`` has no panel of a label, `window_style` is neither
+            ``"steps"`` nor ``"points"``, or `observed_keywords` hold
+            ``label``.
         ImportError
             If matplotlib is not installed (``pip install 'commol[plot]'``).
         """
@@ -2348,6 +2371,7 @@ class PredictivePlot:
             axes=axes,
             window_style=window_style,
             band_keywords=band_keywords,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -2425,7 +2449,7 @@ def __init__(self, predictive: "Predictive") -> None:
 #### series
 
 ```python
-series(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', prediction_intervals: PredictionIntervalsData | None = None, confidence_level: float = 0.95, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
+series(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', prediction_intervals: PredictionIntervalsData | None = None, confidence_level: float = 0.95, axes: Figure | None = None, band_keywords: dict[str, str | int | float | bool | None] | None = None, observed_keywords: dict[str, str | int | float | bool | None] | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw the weighted median of the draws of each series and their band, one panel per series.
@@ -2447,6 +2471,8 @@ Parameters:
 | `prediction_intervals` | \`PredictionIntervalsData  | None\`                                           | Prediction intervals of a conformal method, as in ResultsPlot.series.                                           |
 | `confidence_level`     | `float`                    | The level of the band, strictly between 0 and 1. | `0.95`                                                                                                          |
 | `axes`                 | \`Figure                   | None\`                                           | A figure of commol to draw on, as in ResultsPlot.series.                                                        |
+| `band_keywords`        | \`dict\[str, str           | int                                              | float                                                                                                           |
+| `observed_keywords`    | \`dict\[str, str           | int                                              | float                                                                                                           |
 | `**kwargs`             | \`str                      | int                                              | float                                                                                                           |
 
 Returns:
@@ -2457,11 +2483,11 @@ Returns:
 
 Raises:
 
-| Type          | Description                                                                                                                                                                                                                                           |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValueError`  | If an observation names an unknown output or factor; a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; the confidence level is out of range; or axes has no panel of a series. |
-| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                                                                                                                     |
-| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                          |
+| Type          | Description                                                                                                                                                                                                                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ValueError`  | If an observation names an unknown output or factor; a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; the confidence level is out of range; axes has no panel of a series; or observed_keywords hold label or are given with no observed points. |
+| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                                                                                                                                                                                        |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                                                                                             |
 
 Source code in `commol/uncertainty/plots.py`
 
@@ -2479,6 +2505,8 @@ def series(
     prediction_intervals: "PredictionIntervalsData | None" = None,
     confidence_level: float = 0.95,
     axes: "Figure | None" = None,
+    band_keywords: dict[str, str | int | float | bool | None] | None = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """
@@ -2518,6 +2546,11 @@ def series(
         The level of the band, strictly between 0 and 1.
     axes : Figure | None
         A figure of commol to draw on, as in `ResultsPlot.series`.
+    band_keywords : dict[str, str | int | float | bool | None] | None
+        Passed to ``Axes.fill_between`` of the band of the model, such as
+        ``{"alpha": 0.15}``. The prediction intervals keep their style.
+    observed_keywords : dict[str, str | int | float | bool | None] | None
+        The style of the observed points, as in `ResultsPlot.series`.
     **kwargs : str | int | float | bool | None
         Passed to ``Axes.plot`` for the line of the median.
 
@@ -2532,8 +2565,9 @@ def series(
         If an observation names an unknown output or factor; a
         `SeriesSum` of ``series`` has the label of an output, of a bin or
         accumulator id or of another sum, or sums an output twice; the
-        confidence level is out of range; or ``axes`` has no panel of a
-        series.
+        confidence level is out of range; ``axes`` has no panel of a
+        series; or `observed_keywords` hold ``label`` or are given with no
+        observed points.
     KeyError
         If an entry of ``series``, or a series of a `SeriesSum`, is
         neither an output nor a bin or accumulator id of the model.
@@ -2553,6 +2587,8 @@ def series(
         prediction_intervals=prediction_intervals,
         confidence_level=confidence_level,
         axes=axes,
+        band_keywords=band_keywords,
+        observed_keywords=observed_keywords,
         **kwargs,
     )
 ```
@@ -2560,22 +2596,24 @@ def series(
 #### cumulative
 
 ```python
-cumulative(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, confidence_level: float = 0.95, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
+cumulative(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, confidence_level: float = 0.95, axes: Figure | None = None, band_keywords: dict[str, str | int | float | bool | None] | None = None, observed_keywords: dict[str, str | int | float | bool | None] | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw the weighted median and the band of the running total of each series across the draws, one panel per series.
 
 Parameters:
 
-| Name               | Type                      | Description                                      | Default                                                                                                                                                                                        |
-| ------------------ | ------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `output_file`      | \`str                     | None\`                                           | Path to save the figure to. If None, the figure is only returned.                                                                                                                              |
-| `observed_data`    | \`list[ObservedDataPoint] | None\`                                           | Observations, drawn as their running total on the panel of their label. Each observation, less its background, is divided by its scale and by the weighted median of its factor in the sample. |
-| `config`           | \`PlotConfig              | None\`                                           | Layout, size and style. If None, the defaults.                                                                                                                                                 |
-| `series`           | \`list\[str               | SeriesSum\]                                      | None\`                                                                                                                                                                                         |
-| `confidence_level` | `float`                   | The level of the band, strictly between 0 and 1. | `0.95`                                                                                                                                                                                         |
-| `axes`             | \`Figure                  | None\`                                           | A figure of commol to draw on, as in ResultsPlot.series.                                                                                                                                       |
-| `**kwargs`         | \`str                     | int                                              | float                                                                                                                                                                                          |
+| Name                | Type                      | Description                                      | Default                                                                                                                                                                                        |
+| ------------------- | ------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `output_file`       | \`str                     | None\`                                           | Path to save the figure to. If None, the figure is only returned.                                                                                                                              |
+| `observed_data`     | \`list[ObservedDataPoint] | None\`                                           | Observations, drawn as their running total on the panel of their label. Each observation, less its background, is divided by its scale and by the weighted median of its factor in the sample. |
+| `config`            | \`PlotConfig              | None\`                                           | Layout, size and style. If None, the defaults.                                                                                                                                                 |
+| `series`            | \`list\[str               | SeriesSum\]                                      | None\`                                                                                                                                                                                         |
+| `confidence_level`  | `float`                   | The level of the band, strictly between 0 and 1. | `0.95`                                                                                                                                                                                         |
+| `axes`              | \`Figure                  | None\`                                           | A figure of commol to draw on, as in ResultsPlot.series.                                                                                                                                       |
+| `band_keywords`     | \`dict\[str, str          | int                                              | float                                                                                                                                                                                          |
+| `observed_keywords` | \`dict\[str, str          | int                                              | float                                                                                                                                                                                          |
+| `**kwargs`          | \`str                     | int                                              | float                                                                                                                                                                                          |
 
 Returns:
 
@@ -2585,11 +2623,11 @@ Returns:
 
 Raises:
 
-| Type          | Description                                                                                                                                                                                                                                                                                                                                                                                 |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValueError`  | If an observation with a factor names a factor the problem does not have, a parameter that is not a factor, an unknown output, or a position or a window start the engine does not accept; a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; the confidence level is out of range; or axes has no panel of a series. |
-| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                                                                                                                                                                                                                                                           |
-| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                                                                                                                                                                |
+| Type          | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValueError`  | If an observation with a factor names a factor the problem does not have, a parameter that is not a factor, an unknown output, or a position or a window start the engine does not accept; a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; the confidence level is out of range; axes has no panel of a series; or observed_keywords hold label or are given with no observed points. |
+| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                                                                                                                                                                                                                                                                                                                              |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 Source code in `commol/uncertainty/plots.py`
 
@@ -2602,6 +2640,8 @@ def cumulative(
     series: "list[str | SeriesSum] | None" = None,
     confidence_level: float = 0.95,
     axes: "Figure | None" = None,
+    band_keywords: dict[str, str | int | float | bool | None] | None = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """
@@ -2624,6 +2664,10 @@ def cumulative(
         The level of the band, strictly between 0 and 1.
     axes : Figure | None
         A figure of commol to draw on, as in `ResultsPlot.series`.
+    band_keywords : dict[str, str | int | float | bool | None] | None
+        Passed to ``Axes.fill_between`` of the band, as in `series`.
+    observed_keywords : dict[str, str | int | float | bool | None] | None
+        The style of the observed points, as in `ResultsPlot.series`.
     **kwargs : str | int | float | bool | None
         Passed to ``Axes.plot`` for the line of the median.
 
@@ -2640,8 +2684,9 @@ def cumulative(
         a position or a window start the engine does not accept; a
         `SeriesSum` of ``series`` has the label of an output, of a bin or
         accumulator id or of another sum, or sums an output twice;
-        the confidence level is out of range; or ``axes`` has no panel of a
-        series.
+        the confidence level is out of range; ``axes`` has no panel of a
+        series; or `observed_keywords` hold ``label`` or are given with no
+        observed points.
     KeyError
         If an entry of ``series``, or a series of a `SeriesSum`, is
         neither an output nor a bin or accumulator id of the model.
@@ -2656,6 +2701,8 @@ def cumulative(
         series=series,
         confidence_level=confidence_level,
         axes=axes,
+        band_keywords=band_keywords,
+        observed_keywords=observed_keywords,
         **kwargs,
     )
 ```
@@ -2663,7 +2710,7 @@ def cumulative(
 #### observations
 
 ```python
-observations(observed_data: list[ObservedDataPoint], output_file: str | None = None, config: PlotConfig | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', confidence_level: float = 0.95, axes: Figure | None = None, window_style: Literal['steps', 'points'] = 'steps', band_keywords: dict[str, str | int | float | bool | None] | None = None, **kwargs: str | int | float | bool | None) -> Figure
+observations(observed_data: list[ObservedDataPoint], output_file: str | None = None, config: PlotConfig | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', confidence_level: float = 0.95, axes: Figure | None = None, window_style: Literal['steps', 'points'] = 'steps', band_keywords: dict[str, str | int | float | bool | None] | None = None, observed_keywords: dict[str, str | int | float | bool | None] | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw each observed series with the weighted median of the draws and their band, read through its observation operator, one panel per label.
@@ -2672,20 +2719,21 @@ The values are those of `at_observations(observed_data, NoNoise())`: each draw's
 
 Parameters:
 
-| Name               | Type                         | Description                                                                                                                                                | Default                                                            |
-| ------------------ | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `observed_data`    | `list[ObservedDataPoint]`    | The observations, as in ResultsPlot.observations.                                                                                                          | *required*                                                         |
-| `output_file`      | \`str                        | None\`                                                                                                                                                     | Path to save the figure to. If None, the figure is only returned.  |
-| `config`           | \`PlotConfig                 | None\`                                                                                                                                                     | Layout and style. If None, the defaults.                           |
-| `show_legend`      | `bool`                       | Whether each panel shows its legend.                                                                                                                       | `True`                                                             |
-| `position_label`   | \`Callable\[[float], str\]   | None\`                                                                                                                                                     | Turns a position into a tick label, as in ResultsPlot.series.      |
-| `tick_every`       | \`float                      | None\`                                                                                                                                                     | The distance between labelled positions, as in ResultsPlot.series. |
-| `x_label`          | `str`                        | The label of the x axis.                                                                                                                                   | `'Step'`                                                           |
-| `confidence_level` | `float`                      | The level of the band, strictly between 0 and 1.                                                                                                           | `0.95`                                                             |
-| `axes`             | \`Figure                     | None\`                                                                                                                                                     | A figure of commol to draw on, as in ResultsPlot.observations.     |
-| `window_style`     | `Literal['steps', 'points']` | How a value with a window is drawn, as in ResultsPlot.observations. With "points", the band is one area through the values at their at, with no rectangle. | `'steps'`                                                          |
-| `band_keywords`    | \`dict\[str, str             | int                                                                                                                                                        | float                                                              |
-| `**kwargs`         | \`str                        | int                                                                                                                                                        | float                                                              |
+| Name                | Type                         | Description                                                                                                                                                | Default                                                            |
+| ------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `observed_data`     | `list[ObservedDataPoint]`    | The observations, as in ResultsPlot.observations.                                                                                                          | *required*                                                         |
+| `output_file`       | \`str                        | None\`                                                                                                                                                     | Path to save the figure to. If None, the figure is only returned.  |
+| `config`            | \`PlotConfig                 | None\`                                                                                                                                                     | Layout and style. If None, the defaults.                           |
+| `show_legend`       | `bool`                       | Whether each panel shows its legend.                                                                                                                       | `True`                                                             |
+| `position_label`    | \`Callable\[[float], str\]   | None\`                                                                                                                                                     | Turns a position into a tick label, as in ResultsPlot.series.      |
+| `tick_every`        | \`float                      | None\`                                                                                                                                                     | The distance between labelled positions, as in ResultsPlot.series. |
+| `x_label`           | `str`                        | The label of the x axis.                                                                                                                                   | `'Step'`                                                           |
+| `confidence_level`  | `float`                      | The level of the band, strictly between 0 and 1.                                                                                                           | `0.95`                                                             |
+| `axes`              | \`Figure                     | None\`                                                                                                                                                     | A figure of commol to draw on, as in ResultsPlot.observations.     |
+| `window_style`      | `Literal['steps', 'points']` | How a value with a window is drawn, as in ResultsPlot.observations. With "points", the band is one area through the values at their at, with no rectangle. | `'steps'`                                                          |
+| `band_keywords`     | \`dict\[str, str             | int                                                                                                                                                        | float                                                              |
+| `observed_keywords` | \`dict\[str, str             | int                                                                                                                                                        | float                                                              |
+| `**kwargs`          | \`str                        | int                                                                                                                                                        | float                                                              |
 
 Returns:
 
@@ -2695,10 +2743,10 @@ Returns:
 
 Raises:
 
-| Type          | Description                                                                                                                                                                                          |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValueError`  | If there are no observations, an observation names an unknown output or factor, the confidence level is out of range, axes has no panel of a label, or window_style is neither "steps" nor "points". |
-| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                         |
+| Type          | Description                                                                                                                                                                                                                        |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValueError`  | If there are no observations, an observation names an unknown output or factor, the confidence level is out of range, axes has no panel of a label, window_style is neither "steps" nor "points", or observed_keywords hold label. |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                       |
 
 Source code in `commol/uncertainty/plots.py`
 
@@ -2716,6 +2764,7 @@ def observations(
     axes: "Figure | None" = None,
     window_style: Literal["steps", "points"] = "steps",
     band_keywords: dict[str, str | int | float | bool | None] | None = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """
@@ -2763,6 +2812,8 @@ def observations(
     band_keywords : dict[str, str | int | float | bool | None] | None
         Passed to the band: to each rectangle of ``Axes.bar`` and to
         ``Axes.fill_between``, such as ``{"alpha": 0.15}``.
+    observed_keywords : dict[str, str | int | float | bool | None] | None
+        The style of the observed points, as in `ResultsPlot.series`.
     **kwargs : str | int | float | bool | None
         Passed to ``Axes.plot`` for the steps (with ``"steps"``) or the
         markers (with ``"points"``) and the guide of the median.
@@ -2777,8 +2828,9 @@ def observations(
     ValueError
         If there are no observations, an observation names an unknown
         output or factor, the confidence level is out of range,
-        ``axes`` has no panel of a label, or `window_style` is neither
-        ``"steps"`` nor ``"points"``.
+        ``axes`` has no panel of a label, `window_style` is neither
+        ``"steps"`` nor ``"points"``, or `observed_keywords` hold
+        ``label``.
     ImportError
         If matplotlib is not installed (``pip install 'commol[plot]'``).
     """
@@ -2795,6 +2847,7 @@ def observations(
         axes=axes,
         window_style=window_style,
         band_keywords=band_keywords,
+        observed_keywords=observed_keywords,
         **kwargs,
     )
 ```

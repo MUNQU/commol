@@ -3205,6 +3205,8 @@ results.plot.series(
 | `observed_data`                           | `None`                                         | [`ObservedDataPoint`](https://munqu.github.io/commol/latest/guide/calibration-observations/index.md)s to draw on the panel of their `label`, at their positions (a differential model may observe between integers). When the observations of a series share one sum of outputs, one factor, one `scale` and one `background` and have no window, the model line covers every position of the results. Otherwise the line joins the model value of each observation at its position, read through its own outputs, `window`, `scale`, factor and `background` as the loss reads it (`ValueError` when the results have no value at a position or a window start). A predictive reads each draw through the same operator. |
 | `calibration_result`                      | `None`                                         | Runs and replicates only. A [`CalibrationResult`](https://munqu.github.io/commol/latest/guide/calibration/#results) gives the values of the [factors](https://munqu.github.io/commol/latest/guide/calibration-observations/#partial-observations-factors) that multiply the model; without it, each factor counts as 1, with one warning for each factor. The `scale` and the `background` of each observation apply in both cases. A predictive reads the factors of each draw.                                                                                                                                                                                                                                          |
 | `confidence_level`                        | `0.95`                                         | Replicates and predictives only. The level of the band.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `band_keywords`                           | `None`                                         | Every figure with a band of the model: `plot.series` of replicates and of a predictive, `plot.cumulative` of a predictive, `plot.observations` of both and `plot_compared`. Set on the band after it is drawn, such as `{"alpha": 0.15, "linewidth": 0}`. The prediction intervals keep their style: they are another band, with their own legend.                                                                                                                                                                                                                                                                                                                                                                        |
+| `observed_keywords`                       | `None`                                         | Every figure with observed points. Passed to `Axes.scatter` of the points, each in place of the default of its name (`color="red"`, `s=30`, `alpha=0.7`, `zorder=5`, above the model), such as `{"s": 18}`. `label` raises `ValueError`, since the legend names the points, and so does a figure with no observed points.                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `prediction_intervals`                    | `None`                                         | `plot.series` only. The `PredictionIntervals` of a [conformal method](https://munqu.github.io/commol/latest/guide/uncertainty/conformal/index.md): the panel of each of their series, by label, shows the band from `lower` to `upper` and the point prediction, dashed. An unbounded interval is left out of the band.                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `axes`                                    | `None`                                         | A `Figure` of commol to draw on ([several results on one figure](#several-results-on-one-figure)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `config`                                  | `PlotConfig()`                                 | Figure size, dpi, layout and matplotlib style.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -3233,6 +3235,19 @@ observed = [
     ObservedDataPoint(at=20, output="B", value=78.5),
 ]
 results.plot.series(output_file="with_data.png", observed_data=observed)
+```
+
+A figure for a page sets the style of each artist in the call: the line with the other keyword arguments, the band with `band_keywords` and the observed points with `observed_keywords`.
+
+```python
+styled = replicates.plot.series(
+    series=["B"],
+    observed_data=observed,
+    band_keywords={"alpha": 0.15, "linewidth": 0},
+    observed_keywords={"s": 18, "color": "black"},
+    linewidth=1,
+)
+print(styled.axes[0].collections[-1].get_sizes())  # [18]
 ```
 
 ### A panel of a sum
@@ -3295,9 +3310,9 @@ results.plot.series(series=["B"], axes=figure)  # the run along the whole axis
 | A value with a window                     | A total over `(at - window, at]`. With `window_style="steps"`, the default: a step over its window, with a marker at `at`. With `window_style="points"`: a marker at `at`, the end of its window, which the legend shows for the model. Each point has its own window.                                                                                                                                   |
 | A value with no window                    | A marker at `at`, in both styles. A dotted line joins these markers only as a guide.                                                                                                                                                                                                                                                                                                                     |
 | The band of replicates or of a predictive | With `"steps"`: a rectangle over the window of each value with a window, and a band filled between the values with no window. With `"points"`: one area filled through the lower and upper values at the `at` of every observation of the panel, in order, with no break at a gap between windows. Its legend says that it is a band of the model, with no observation noise, not a prediction interval. |
-| The observed values                       | Red points.                                                                                                                                                                                                                                                                                                                                                                                              |
+| The observed values                       | Red points above the model, or the style of `observed_keywords`.                                                                                                                                                                                                                                                                                                                                         |
 
-`window_style="points"` draws a total as a point at the end of its window, as `plot_compared(..., window=w)` draws the gains along the axis; the unit of the y axis says that a value is a total. `band_keywords` style the band:
+`window_style="points"` draws a total as a point at the end of its window, as `plot_compared(..., window=w)` draws the gains along the axis; the unit of the y axis says that a value is a total. `band_keywords` style the band, and `observed_keywords` the observed points, here smaller, around the points of the model:
 
 ```python
 totals = [
@@ -3305,7 +3320,11 @@ totals = [
     for at, value in [(7, 450.0), (14, 260.0), (21, 130.0), (35, 40.0)]
 ]
 points = replicates.plot.observations(
-    totals, window_style="points", markersize=4, band_keywords={"alpha": 0.15}
+    totals,
+    window_style="points",
+    markersize=3,
+    band_keywords={"alpha": 0.15},
+    observed_keywords={"s": 18},
 )
 print(len(points.axes[0].patches))  # 0: no rectangle, one filled area
 ```
@@ -3316,7 +3335,7 @@ print(len(points.axes[0].patches))  # 0: no rectangle, one filled area
 | `SimulationReplicates` | The mean of the replicates       | The interval of `confidence_level` across the replicates, each read through the operator of each observation first |
 | `Predictive`           | The weighted median of the draws | The band of `predictive.at_observations(observed_data, NoNoise())`, each draw with its own values of the factors   |
 
-`calibration_result`, for runs and replicates, gives the values of the factors. The other arguments (`output_file`, `config`, `show_legend`, `x_label`, `tick_every`, `position_label`, `confidence_level`, `axes`) are those of `plot.series`. The other keyword arguments go to `Axes.plot` for the steps (`"steps"`) or the markers (`"points"`) and the guide of the model. `band_keywords`, for replicates and a predictive, go to the band: to each rectangle of `Axes.bar` and to `Axes.fill_between`. A label that names a series, such as `B`, also has the panel of that series: `plot.series(series=["B"], axes=figure)` draws the run along the whole axis, after the data too. An empty `observed_data`, or results with no value at the position of an observation or at the start of its window, raise `ValueError`, as does a `window_style` that is neither `"steps"` nor `"points"`.
+`calibration_result`, for runs and replicates, gives the values of the factors. The other arguments (`output_file`, `config`, `show_legend`, `x_label`, `tick_every`, `position_label`, `confidence_level`, `axes`, `observed_keywords`) are those of `plot.series`. The other keyword arguments go to `Axes.plot` for the steps (`"steps"`) or the markers (`"points"`) and the guide of the model. `band_keywords`, for replicates and a predictive, go to the band: to each rectangle of `Axes.bar` and to `Axes.fill_between`. A label that names a series, such as `B`, also has the panel of that series: `plot.series(series=["B"], axes=figure)` draws the run along the whole axis, after the data too. An empty `observed_data`, or results with no value at the position of an observation or at the start of its window, raise `ValueError`, as does a `window_style` that is neither `"steps"` nor `"points"`.
 
 ### Several results on one figure
 
@@ -3351,7 +3370,7 @@ print([line.get_label() for line in figure.axes[0].lines])  # ['k1 = 0.3', 'k1 =
 | `observed_data` | Drawn once, as points on the panel of their label. Without `window`, they also set how each line is read, as in `plot.series`.                                                                                                                                                                             |
 | `window`        | Each line is the gain of the series over each complete window, at the end of the window, as `SimulationResults.windowed_totals` reads it. A band is the band of the gains of the replicates or of the draws. The gain of a [sum](#a-panel-of-a-sum) is the gain of the sum of each run, replicate or draw. |
 
-The first result names the series and gives the title and the unit of each panel. Every result has the outputs of the first; otherwise `plot_compared` raises `ValueError` that names the key of the result and the outputs that differ. `axes=` draws on the panels of an earlier figure, and `series`, `config`, `show_legend`, `x_label`, `tick_every`, `position_label`, `output_file` and other keyword arguments (for `Axes.plot`, on every line) work as in `plot.series`.
+The first result names the series and gives the title and the unit of each panel. Every result has the outputs of the first; otherwise `plot_compared` raises `ValueError` that names the key of the result and the outputs that differ. `axes=` draws on the panels of an earlier figure, and `series`, `config`, `show_legend`, `x_label`, `tick_every`, `position_label`, `output_file`, `observed_keywords` and other keyword arguments (for `Axes.plot`, on every line) work as in `plot.series`. `band_keywords` style the band of each replicates and predictive, with or without `window`, and each band keeps the color of its key.
 
 ```python
 weekly = plot_compared({"k1 = 0.3": results, "k1 = 0.5": faster}, series=["cum_ab"], window=7)
@@ -3367,7 +3386,7 @@ checked = plot_compared(
 print([ax.get_label() for ax in checked.axes if ax.get_visible()])  # ['cum_ab', 'B_and_C', 'B']
 ```
 
-With `panels="observations"`, `series` and `window` raise `ValueError`: the labels of `observed_data` set the panels, and each observation sets its own window. With `panels="series"`, `band_keywords` raises `ValueError`, and `window_style` is not read. An empty `observed_data`, or a result with no value at the position of an observation or at the start of its window, also raises `ValueError`. `plot_compared` takes no `calibration_result`: a run or replicates read an observation with a factor as if the factor were 1, and log one warning for each factor. A predictive reads the factors of each draw.
+With `panels="observations"`, `series` and `window` raise `ValueError`: the labels of `observed_data` set the panels, and each observation sets its own window. With `panels="series"`, `window_style` is not read. An empty `observed_data`, or a result with no value at the position of an observation or at the start of its window, also raises `ValueError`. `plot_compared` takes no `calibration_result`: a run or replicates read an observation with a factor as if the factor were 1, and log one warning for each factor. A predictive reads the factors of each draw.
 
 ### Compare intervals in a forest plot
 
@@ -25438,7 +25457,7 @@ The module `commol.plotting`: `plot_compared`, `plot_forest`, the style of a fig
 ## plot_compared
 
 ```python
-plot_compared(results: Mapping[str, Plotted], series: list[str | SeriesSum] | None = None, window: float | None = None, observed_data: list[ObservedDataPoint] | None = None, panels: Literal['series', 'observations'] = 'series', axes: Figure | None = None, output_file: str | None = None, config: PlotConfig | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', confidence_level: float = 0.95, window_style: Literal['steps', 'points'] = 'steps', band_keywords: dict[str, str | int | float | bool | None] | None = None, **kwargs: str | int | float | bool | None) -> Figure
+plot_compared(results: Mapping[str, Plotted], series: list[str | SeriesSum] | None = None, window: float | None = None, observed_data: list[ObservedDataPoint] | None = None, panels: Literal['series', 'observations'] = 'series', axes: Figure | None = None, output_file: str | None = None, config: PlotConfig | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', confidence_level: float = 0.95, window_style: Literal['steps', 'points'] = 'steps', band_keywords: dict[str, str | int | float | bool | None] | None = None, observed_keywords: dict[str, str | int | float | bool | None] | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw several results of the same model on the same panels, one panel per series or one per observed series.
@@ -25447,24 +25466,25 @@ Each panel has one line per result, labelled with its key and in the same color 
 
 Parameters:
 
-| Name               | Type                                | Description                                                                                                                                                                                                                                                                 | Default                                                                                                                                                                                                                                                                                                                     |
-| ------------------ | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `results`          | \`Mapping\[str, SimulationResults   | SimulationReplicates                                                                                                                                                                                                                                                        | Predictive\]\`                                                                                                                                                                                                                                                                                                              |
-| `series`           | \`list\[str                         | SeriesSum\]                                                                                                                                                                                                                                                                 | None\`                                                                                                                                                                                                                                                                                                                      |
-| `window`           | \`float                             | None\`                                                                                                                                                                                                                                                                      | The length of a window on the axis. Each line is then the gain of the series over each complete window, as Simulation.windowed_totals reads it, at the end of the window; a band is the band of these gains. If None, each line is the line of the plot.series of its result with observed_data. Only with panels="series". |
-| `observed_data`    | \`list[ObservedDataPoint]           | None\`                                                                                                                                                                                                                                                                      | Observations, each drawn once as a point on the panel of its label. Without window, they also set how each line is read, as in ResultsPlot.series.                                                                                                                                                                          |
-| `panels`           | `Literal['series', 'observations']` | "series": one panel per entry of series. "observations": one panel per label of observed_data, with each result read only at the observations, through the observation operator of each one, as ResultsPlot.observations reads one result.                                  | `'series'`                                                                                                                                                                                                                                                                                                                  |
-| `axes`             | \`Figure                            | None\`                                                                                                                                                                                                                                                                      | A figure of commol to draw on: each series is drawn on its panel, the Axes whose label is the id of the series (or the label of the observed series). If None, a new figure.                                                                                                                                                |
-| `output_file`      | \`str                               | None\`                                                                                                                                                                                                                                                                      | Path to save the figure to. If None, the figure is only returned.                                                                                                                                                                                                                                                           |
-| `config`           | \`PlotConfig                        | None\`                                                                                                                                                                                                                                                                      | Layout and style. If None, the defaults.                                                                                                                                                                                                                                                                                    |
-| `show_legend`      | `bool`                              | Whether each panel shows its legend.                                                                                                                                                                                                                                        | `True`                                                                                                                                                                                                                                                                                                                      |
-| `position_label`   | \`Callable\[[float], str\]          | None\`                                                                                                                                                                                                                                                                      | Turns a position into a tick label, as in ResultsPlot.series.                                                                                                                                                                                                                                                               |
-| `tick_every`       | \`float                             | None\`                                                                                                                                                                                                                                                                      | The distance between labelled positions, as in ResultsPlot.series.                                                                                                                                                                                                                                                          |
-| `x_label`          | `str`                               | The label of the x axis.                                                                                                                                                                                                                                                    | `'Step'`                                                                                                                                                                                                                                                                                                                    |
-| `confidence_level` | `float`                             | The level of the bands of replicates and predictives, strictly between 0 and 1.                                                                                                                                                                                             | `0.95`                                                                                                                                                                                                                                                                                                                      |
-| `window_style`     | `Literal['steps', 'points']`        | How a value with a window is drawn, as in ResultsPlot.observations: a step over its window, or a marker at at over one band filled through the values at their at. Only read with panels="observations"; the lines of panels="series" already join the ends of the windows. | `'steps'`                                                                                                                                                                                                                                                                                                                   |
-| `band_keywords`    | \`dict\[str, str                    | int                                                                                                                                                                                                                                                                         | float                                                                                                                                                                                                                                                                                                                       |
-| `**kwargs`         | \`str                               | int                                                                                                                                                                                                                                                                         | float                                                                                                                                                                                                                                                                                                                       |
+| Name                | Type                                | Description                                                                                                                                                                                                                                                                 | Default                                                                                                                                                                                                                                                                                                                     |
+| ------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `results`           | \`Mapping\[str, SimulationResults   | SimulationReplicates                                                                                                                                                                                                                                                        | Predictive\]\`                                                                                                                                                                                                                                                                                                              |
+| `series`            | \`list\[str                         | SeriesSum\]                                                                                                                                                                                                                                                                 | None\`                                                                                                                                                                                                                                                                                                                      |
+| `window`            | \`float                             | None\`                                                                                                                                                                                                                                                                      | The length of a window on the axis. Each line is then the gain of the series over each complete window, as Simulation.windowed_totals reads it, at the end of the window; a band is the band of these gains. If None, each line is the line of the plot.series of its result with observed_data. Only with panels="series". |
+| `observed_data`     | \`list[ObservedDataPoint]           | None\`                                                                                                                                                                                                                                                                      | Observations, each drawn once as a point on the panel of its label. Without window, they also set how each line is read, as in ResultsPlot.series.                                                                                                                                                                          |
+| `panels`            | `Literal['series', 'observations']` | "series": one panel per entry of series. "observations": one panel per label of observed_data, with each result read only at the observations, through the observation operator of each one, as ResultsPlot.observations reads one result.                                  | `'series'`                                                                                                                                                                                                                                                                                                                  |
+| `axes`              | \`Figure                            | None\`                                                                                                                                                                                                                                                                      | A figure of commol to draw on: each series is drawn on its panel, the Axes whose label is the id of the series (or the label of the observed series). If None, a new figure.                                                                                                                                                |
+| `output_file`       | \`str                               | None\`                                                                                                                                                                                                                                                                      | Path to save the figure to. If None, the figure is only returned.                                                                                                                                                                                                                                                           |
+| `config`            | \`PlotConfig                        | None\`                                                                                                                                                                                                                                                                      | Layout and style. If None, the defaults.                                                                                                                                                                                                                                                                                    |
+| `show_legend`       | `bool`                              | Whether each panel shows its legend.                                                                                                                                                                                                                                        | `True`                                                                                                                                                                                                                                                                                                                      |
+| `position_label`    | \`Callable\[[float], str\]          | None\`                                                                                                                                                                                                                                                                      | Turns a position into a tick label, as in ResultsPlot.series.                                                                                                                                                                                                                                                               |
+| `tick_every`        | \`float                             | None\`                                                                                                                                                                                                                                                                      | The distance between labelled positions, as in ResultsPlot.series.                                                                                                                                                                                                                                                          |
+| `x_label`           | `str`                               | The label of the x axis.                                                                                                                                                                                                                                                    | `'Step'`                                                                                                                                                                                                                                                                                                                    |
+| `confidence_level`  | `float`                             | The level of the bands of replicates and predictives, strictly between 0 and 1.                                                                                                                                                                                             | `0.95`                                                                                                                                                                                                                                                                                                                      |
+| `window_style`      | `Literal['steps', 'points']`        | How a value with a window is drawn, as in ResultsPlot.observations: a step over its window, or a marker at at over one band filled through the values at their at. Only read with panels="observations"; the lines of panels="series" already join the ends of the windows. | `'steps'`                                                                                                                                                                                                                                                                                                                   |
+| `band_keywords`     | \`dict\[str, str                    | int                                                                                                                                                                                                                                                                         | float                                                                                                                                                                                                                                                                                                                       |
+| `observed_keywords` | \`dict\[str, str                    | int                                                                                                                                                                                                                                                                         | float                                                                                                                                                                                                                                                                                                                       |
+| `**kwargs`          | \`str                               | int                                                                                                                                                                                                                                                                         | float                                                                                                                                                                                                                                                                                                                       |
 
 Returns:
 
@@ -25474,11 +25494,11 @@ Returns:
 
 Raises:
 
-| Type          | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValueError`  | If there are no results; a result does not have the outputs of the first (the message names its key and the outputs that differ); a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; window is not positive; the confidence level is out of range; axes has no panel of a series; panels is neither "series" nor "observations"; window_style is neither "steps" nor "points"; with panels="series", band_keywords is given; or, with panels="observations", series or window is given, there are no observations, or a result has no value at the position of an observation or at the start of its window. |
-| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Type          | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ValueError`  | If there are no results; a result does not have the outputs of the first (the message names its key and the outputs that differ); a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; window is not positive; the confidence level is out of range; axes has no panel of a series; panels is neither "series" nor "observations"; window_style is neither "steps" nor "points"; observed_keywords hold label, or, with panels="series", are given with no observations to draw; or, with panels="observations", series or window is given, there are no observations, or a result has no value at the position of an observation or at the start of its window. |
+| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 Examples:
 
@@ -25510,6 +25530,7 @@ def plot_compared(
     confidence_level: float = 0.95,
     window_style: Literal["steps", "points"] = "steps",
     band_keywords: dict[str, str | int | float | bool | None] | None = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """
@@ -25575,8 +25596,13 @@ def plot_compared(
         read with ``panels="observations"``; the lines of
         ``panels="series"`` already join the ends of the windows.
     band_keywords : dict[str, str | int | float | bool | None] | None
-        Passed to the band of each replicates and predictive, as in
-        ``ReplicatesPlot.observations``. Only with ``panels="observations"``.
+        Passed to the band of each replicates and predictive, which keeps
+        the color of its key: as in ``ReplicatesPlot.series`` with
+        ``panels="series"``, with or without `window`, and as in
+        ``ReplicatesPlot.observations`` with ``panels="observations"``. A
+        run has no band.
+    observed_keywords : dict[str, str | int | float | bool | None] | None
+        The style of the observed points, as in ``ResultsPlot.series``.
     **kwargs : str | int | float | bool | None
         Passed to ``Axes.plot`` for the line of each result, such as
         ``linewidth``; with ``panels="observations"``, as in
@@ -25597,7 +25623,8 @@ def plot_compared(
         `window` is not positive; the confidence level is out of range;
         ``axes`` has no panel of a series; `panels` is neither ``"series"``
         nor ``"observations"``; `window_style` is neither ``"steps"`` nor
-        ``"points"``; with ``panels="series"``, `band_keywords` is given; or,
+        ``"points"``; `observed_keywords` hold ``label``, or, with
+        ``panels="series"``, are given with no observations to draw; or,
         with ``panels="observations"``, `series` or `window` is given, there
         are no observations, or a result has no value at the position of an
         observation or at the start of its window.
@@ -25634,6 +25661,7 @@ def plot_compared(
         confidence_level=confidence_level,
         window_style=window_style,
         band_keywords=band_keywords,
+        observed_keywords=observed_keywords,
         **kwargs,
     )
 ```
@@ -33983,6 +34011,7 @@ class ResultsPlot:
         x_label: str = "Step",
         prediction_intervals: "PredictionIntervalsData | None" = None,
         axes: "Figure | None" = None,
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -34035,6 +34064,11 @@ class ResultsPlot:
             A figure of commol to draw on: each series is drawn on its panel,
             the `Axes` whose label is the id of the series. If None, a new
             figure.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            Passed to ``Axes.scatter`` of the observed points, each in place of
+            the default of its name (``color="red"``, ``s=30``, ``alpha=0.7``,
+            ``zorder=5``), such as ``{"s": 18}``. The label of the points stays
+            that of commol.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the line of the run, such as
             ``linewidth``, ``alpha`` or ``linestyle``.
@@ -34051,8 +34085,9 @@ class ResultsPlot:
             with no model; a `SeriesSum` of ``series`` has the label of an
             output, of a bin or accumulator id or of another sum, or sums an
             output twice; the results have no value at the position of an
-            observation read on its own or at the start of its window; or
-            ``axes`` has no panel of a series.
+            observation read on its own or at the start of its window;
+            ``axes`` has no panel of a series; or `observed_keywords` hold
+            ``label`` or are given with no observed points.
         KeyError
             If an entry of ``series``, or a series of a `SeriesSum`, is
             neither an output nor a bin or accumulator id of the model.
@@ -34072,6 +34107,7 @@ class ResultsPlot:
             x_label=x_label,
             prediction_intervals=prediction_intervals,
             axes=axes,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -34083,6 +34119,7 @@ class ResultsPlot:
         config: "PlotConfig | None" = None,
         series: "list[str | SeriesSum] | None" = None,
         axes: "Figure | None" = None,
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -34106,6 +34143,8 @@ class ResultsPlot:
             output.
         axes : Figure | None
             A figure of commol to draw on, as in `series`.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            The style of the observed points, as in `ResultsPlot.series`.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the line of the run.
 
@@ -34119,7 +34158,8 @@ class ResultsPlot:
         ValueError
             If a `SeriesSum` of ``series`` has the label of an output, of a
             bin or accumulator id or of another sum, or sums an output twice;
-            or ``axes`` has no panel of a series.
+            ``axes`` has no panel of a series; or `observed_keywords` hold
+            ``label`` or are given with no observed points.
         KeyError
             If an entry of ``series``, or a series of a `SeriesSum`, is
             neither an output nor a bin or accumulator id of the model.
@@ -34134,6 +34174,7 @@ class ResultsPlot:
             config=config,
             series=series,
             axes=axes,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -34149,6 +34190,7 @@ class ResultsPlot:
         x_label: str = "Step",
         axes: "Figure | None" = None,
         window_style: Literal["steps", "points"] = "steps",
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -34194,6 +34236,8 @@ class ResultsPlot:
             window, with a marker at ``at``. ``"points"``: a marker at
             ``at``, the end of its window, which the legend shows for the
             model.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            The style of the observed points, as in `ResultsPlot.series`.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the steps (with ``"steps"``) or the
             markers (with ``"points"``) and the guide of the model, such as
@@ -34209,8 +34253,9 @@ class ResultsPlot:
         ValueError
             If there are no observations; the results have no value at the
             position of an observation or at the start of its window;
-            ``axes`` has no panel of a label; or `window_style` is neither
-            ``"steps"`` nor ``"points"``.
+            ``axes`` has no panel of a label; `window_style` is neither
+            ``"steps"`` nor ``"points"``; or `observed_keywords` hold
+            ``label``.
         KeyError
             If an observation names an output the results do not have.
         ImportError
@@ -34228,6 +34273,7 @@ class ResultsPlot:
             x_label=x_label,
             axes=axes,
             window_style=window_style,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -34301,7 +34347,7 @@ def __init__(self, results: "SimulationResults") -> None:
 #### series
 
 ```python
-series(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', prediction_intervals: PredictionIntervalsData | None = None, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
+series(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', prediction_intervals: PredictionIntervalsData | None = None, axes: Figure | None = None, observed_keywords: dict[str, str | int | float | bool | None] | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw each series along the axis, one panel per series.
@@ -34321,6 +34367,7 @@ Parameters:
 | `x_label`              | `str`                      | The label of the x axis.             | `'Step'`                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `prediction_intervals` | \`PredictionIntervalsData  | None\`                               | Prediction intervals of a conformal method (ConformalResult.intervals). The panel of each of their series, by label, shows the band between their lower and upper ends and their point prediction, dashed; an unbounded interval is left out of the band.                                                                                                                                                                                |
 | `axes`                 | \`Figure                   | None\`                               | A figure of commol to draw on: each series is drawn on its panel, the Axes whose label is the id of the series. If None, a new figure.                                                                                                                                                                                                                                                                                                   |
+| `observed_keywords`    | \`dict\[str, str           | int                                  | float                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `**kwargs`             | \`str                      | int                                  | float                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 Returns:
@@ -34331,11 +34378,11 @@ Returns:
 
 Raises:
 
-| Type          | Description                                                                                                                                                                                                                                                                                                                                      |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ValueError`  | If an entry of series is a bin or accumulator id of results with no model; a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; the results have no value at the position of an observation read on its own or at the start of its window; or axes has no panel of a series. |
-| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                                                                                                                                                                                                                |
-| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                                                                                                                     |
+| Type          | Description                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValueError`  | If an entry of series is a bin or accumulator id of results with no model; a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; the results have no value at the position of an observation read on its own or at the start of its window; axes has no panel of a series; or observed_keywords hold label or are given with no observed points. |
+| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                                                                                                                                                                                                                                                                                   |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                                                                                                                                                                                        |
 
 Source code in `commol/_simulation/plots.py`
 
@@ -34353,6 +34400,7 @@ def series(
     x_label: str = "Step",
     prediction_intervals: "PredictionIntervalsData | None" = None,
     axes: "Figure | None" = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """
@@ -34405,6 +34453,11 @@ def series(
         A figure of commol to draw on: each series is drawn on its panel,
         the `Axes` whose label is the id of the series. If None, a new
         figure.
+    observed_keywords : dict[str, str | int | float | bool | None] | None
+        Passed to ``Axes.scatter`` of the observed points, each in place of
+        the default of its name (``color="red"``, ``s=30``, ``alpha=0.7``,
+        ``zorder=5``), such as ``{"s": 18}``. The label of the points stays
+        that of commol.
     **kwargs : str | int | float | bool | None
         Passed to ``Axes.plot`` for the line of the run, such as
         ``linewidth``, ``alpha`` or ``linestyle``.
@@ -34421,8 +34474,9 @@ def series(
         with no model; a `SeriesSum` of ``series`` has the label of an
         output, of a bin or accumulator id or of another sum, or sums an
         output twice; the results have no value at the position of an
-        observation read on its own or at the start of its window; or
-        ``axes`` has no panel of a series.
+        observation read on its own or at the start of its window;
+        ``axes`` has no panel of a series; or `observed_keywords` hold
+        ``label`` or are given with no observed points.
     KeyError
         If an entry of ``series``, or a series of a `SeriesSum`, is
         neither an output nor a bin or accumulator id of the model.
@@ -34442,6 +34496,7 @@ def series(
         x_label=x_label,
         prediction_intervals=prediction_intervals,
         axes=axes,
+        observed_keywords=observed_keywords,
         **kwargs,
     )
 ```
@@ -34449,7 +34504,7 @@ def series(
 #### cumulative
 
 ```python
-cumulative(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
+cumulative(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, axes: Figure | None = None, observed_keywords: dict[str, str | int | float | bool | None] | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw the running total of each series, one panel per series.
@@ -34464,6 +34519,7 @@ Parameters:
 | `config`             | \`PlotConfig              | None\`      | Layout, size and style. If None, the defaults.                                                                                                                                               |
 | `series`             | \`list\[str               | SeriesSum\] | None\`                                                                                                                                                                                       |
 | `axes`               | \`Figure                  | None\`      | A figure of commol to draw on, as in series.                                                                                                                                                 |
+| `observed_keywords`  | \`dict\[str, str          | int         | float                                                                                                                                                                                        |
 | `**kwargs`           | \`str                     | int         | float                                                                                                                                                                                        |
 
 Returns:
@@ -34474,11 +34530,11 @@ Returns:
 
 Raises:
 
-| Type          | Description                                                                                                                                                   |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValueError`  | If a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; or axes has no panel of a series. |
-| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                             |
-| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                  |
+| Type          | Description                                                                                                                                                                                                                      |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValueError`  | If a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; axes has no panel of a series; or observed_keywords hold label or are given with no observed points. |
+| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                                                                                                |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                     |
 
 Source code in `commol/_simulation/plots.py`
 
@@ -34491,6 +34547,7 @@ def cumulative(
     config: "PlotConfig | None" = None,
     series: "list[str | SeriesSum] | None" = None,
     axes: "Figure | None" = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """
@@ -34514,6 +34571,8 @@ def cumulative(
         output.
     axes : Figure | None
         A figure of commol to draw on, as in `series`.
+    observed_keywords : dict[str, str | int | float | bool | None] | None
+        The style of the observed points, as in `ResultsPlot.series`.
     **kwargs : str | int | float | bool | None
         Passed to ``Axes.plot`` for the line of the run.
 
@@ -34527,7 +34586,8 @@ def cumulative(
     ValueError
         If a `SeriesSum` of ``series`` has the label of an output, of a
         bin or accumulator id or of another sum, or sums an output twice;
-        or ``axes`` has no panel of a series.
+        ``axes`` has no panel of a series; or `observed_keywords` hold
+        ``label`` or are given with no observed points.
     KeyError
         If an entry of ``series``, or a series of a `SeriesSum`, is
         neither an output nor a bin or accumulator id of the model.
@@ -34542,6 +34602,7 @@ def cumulative(
         config=config,
         series=series,
         axes=axes,
+        observed_keywords=observed_keywords,
         **kwargs,
     )
 ```
@@ -34549,7 +34610,7 @@ def cumulative(
 #### observations
 
 ```python
-observations(observed_data: list[ObservedDataPoint], output_file: str | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', axes: Figure | None = None, window_style: Literal['steps', 'points'] = 'steps', **kwargs: str | int | float | bool | None) -> Figure
+observations(observed_data: list[ObservedDataPoint], output_file: str | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', axes: Figure | None = None, window_style: Literal['steps', 'points'] = 'steps', observed_keywords: dict[str, str | int | float | bool | None] | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw each observed series with the model read through its observation operator, one panel per label.
@@ -34570,6 +34631,7 @@ Parameters:
 | `x_label`            | `str`                        | The label of the x axis.                                                                                                                                                         | `'Step'`                                                                                                                                   |
 | `axes`               | \`Figure                     | None\`                                                                                                                                                                           | A figure of commol to draw on: each observed series is drawn on the Axes whose label is its label. If None, a new figure.                  |
 | `window_style`       | `Literal['steps', 'points']` | How a value with a window is drawn. "steps": a step over its window, with a marker at at. "points": a marker at at, the end of its window, which the legend shows for the model. | `'steps'`                                                                                                                                  |
+| `observed_keywords`  | \`dict\[str, str             | int                                                                                                                                                                              | float                                                                                                                                      |
 | `**kwargs`           | \`str                        | int                                                                                                                                                                              | float                                                                                                                                      |
 
 Returns:
@@ -34580,11 +34642,11 @@ Returns:
 
 Raises:
 
-| Type          | Description                                                                                                                                                                                             |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValueError`  | If there are no observations; the results have no value at the position of an observation or at the start of its window; axes has no panel of a label; or window_style is neither "steps" nor "points". |
-| `KeyError`    | If an observation names an output the results do not have.                                                                                                                                              |
-| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                            |
+| Type          | Description                                                                                                                                                                                                                           |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValueError`  | If there are no observations; the results have no value at the position of an observation or at the start of its window; axes has no panel of a label; window_style is neither "steps" nor "points"; or observed_keywords hold label. |
+| `KeyError`    | If an observation names an output the results do not have.                                                                                                                                                                            |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                          |
 
 Source code in `commol/_simulation/plots.py`
 
@@ -34601,6 +34663,7 @@ def observations(
     x_label: str = "Step",
     axes: "Figure | None" = None,
     window_style: Literal["steps", "points"] = "steps",
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """
@@ -34646,6 +34709,8 @@ def observations(
         window, with a marker at ``at``. ``"points"``: a marker at
         ``at``, the end of its window, which the legend shows for the
         model.
+    observed_keywords : dict[str, str | int | float | bool | None] | None
+        The style of the observed points, as in `ResultsPlot.series`.
     **kwargs : str | int | float | bool | None
         Passed to ``Axes.plot`` for the steps (with ``"steps"``) or the
         markers (with ``"points"``) and the guide of the model, such as
@@ -34661,8 +34726,9 @@ def observations(
     ValueError
         If there are no observations; the results have no value at the
         position of an observation or at the start of its window;
-        ``axes`` has no panel of a label; or `window_style` is neither
-        ``"steps"`` nor ``"points"``.
+        ``axes`` has no panel of a label; `window_style` is neither
+        ``"steps"`` nor ``"points"``; or `observed_keywords` hold
+        ``label``.
     KeyError
         If an observation names an output the results do not have.
     ImportError
@@ -34680,6 +34746,7 @@ def observations(
         x_label=x_label,
         axes=axes,
         window_style=window_style,
+        observed_keywords=observed_keywords,
         **kwargs,
     )
 ```
@@ -35831,6 +35898,8 @@ class ReplicatesPlot:
         prediction_intervals: "PredictionIntervalsData | None" = None,
         confidence_level: float = 0.95,
         axes: "Figure | None" = None,
+        band_keywords: dict[str, str | int | float | bool | None] | None = None,
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -35869,6 +35938,11 @@ class ReplicatesPlot:
             The level of the band, strictly between 0 and 1.
         axes : Figure | None
             A figure of commol to draw on, as in `ResultsPlot.series`.
+        band_keywords : dict[str, str | int | float | bool | None] | None
+            Passed to ``Axes.fill_between`` of the band of the model, such as
+            ``{"alpha": 0.15}``. The prediction intervals keep their style.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            The style of the observed points, as in `ResultsPlot.series`.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the line of the mean.
 
@@ -35901,6 +35975,8 @@ class ReplicatesPlot:
             prediction_intervals=prediction_intervals,
             confidence_level=confidence_level,
             axes=axes,
+            band_keywords=band_keywords,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -35912,6 +35988,7 @@ class ReplicatesPlot:
         config: "PlotConfig | None" = None,
         series: "list[str | SeriesSum] | None" = None,
         axes: "Figure | None" = None,
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -35932,6 +36009,8 @@ class ReplicatesPlot:
             What to draw, as in `ResultsPlot.series`.
         axes : Figure | None
             A figure of commol to draw on, as in `ResultsPlot.series`.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            The style of the observed points, as in `ResultsPlot.series`.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the line of the mean.
 
@@ -35957,6 +36036,7 @@ class ReplicatesPlot:
             config=config,
             series=series,
             axes=axes,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -35974,6 +36054,7 @@ class ReplicatesPlot:
         axes: "Figure | None" = None,
         window_style: Literal["steps", "points"] = "steps",
         band_keywords: dict[str, str | int | float | bool | None] | None = None,
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -36019,6 +36100,8 @@ class ReplicatesPlot:
         band_keywords : dict[str, str | int | float | bool | None] | None
             Passed to the band: to each rectangle of ``Axes.bar`` and to
             ``Axes.fill_between``, such as ``{"alpha": 0.15}``.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            The style of the observed points, as in `ResultsPlot.series`.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the steps (with ``"steps"``) or the
             markers (with ``"points"``) and the guide of the mean.
@@ -36052,6 +36135,7 @@ class ReplicatesPlot:
             axes=axes,
             window_style=window_style,
             band_keywords=band_keywords,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -36129,7 +36213,7 @@ def __init__(self, replicates: "SimulationReplicates") -> None:
 #### series
 
 ```python
-series(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', prediction_intervals: PredictionIntervalsData | None = None, confidence_level: float = 0.95, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
+series(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', prediction_intervals: PredictionIntervalsData | None = None, confidence_level: float = 0.95, axes: Figure | None = None, band_keywords: dict[str, str | int | float | bool | None] | None = None, observed_keywords: dict[str, str | int | float | bool | None] | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw the mean of each series and the band of the replicates, one panel per series.
@@ -36152,6 +36236,8 @@ Parameters:
 | `prediction_intervals` | \`PredictionIntervalsData  | None\`                                           | Prediction intervals of a conformal method, as in ResultsPlot.series. |
 | `confidence_level`     | `float`                    | The level of the band, strictly between 0 and 1. | `0.95`                                                                |
 | `axes`                 | \`Figure                   | None\`                                           | A figure of commol to draw on, as in ResultsPlot.series.              |
+| `band_keywords`        | \`dict\[str, str           | int                                              | float                                                                 |
+| `observed_keywords`    | \`dict\[str, str           | int                                              | float                                                                 |
 | `**kwargs`             | \`str                      | int                                              | float                                                                 |
 
 Returns:
@@ -36185,6 +36271,8 @@ def series(
     prediction_intervals: "PredictionIntervalsData | None" = None,
     confidence_level: float = 0.95,
     axes: "Figure | None" = None,
+    band_keywords: dict[str, str | int | float | bool | None] | None = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """
@@ -36223,6 +36311,11 @@ def series(
         The level of the band, strictly between 0 and 1.
     axes : Figure | None
         A figure of commol to draw on, as in `ResultsPlot.series`.
+    band_keywords : dict[str, str | int | float | bool | None] | None
+        Passed to ``Axes.fill_between`` of the band of the model, such as
+        ``{"alpha": 0.15}``. The prediction intervals keep their style.
+    observed_keywords : dict[str, str | int | float | bool | None] | None
+        The style of the observed points, as in `ResultsPlot.series`.
     **kwargs : str | int | float | bool | None
         Passed to ``Axes.plot`` for the line of the mean.
 
@@ -36255,6 +36348,8 @@ def series(
         prediction_intervals=prediction_intervals,
         confidence_level=confidence_level,
         axes=axes,
+        band_keywords=band_keywords,
+        observed_keywords=observed_keywords,
         **kwargs,
     )
 ```
@@ -36262,7 +36357,7 @@ def series(
 #### cumulative
 
 ```python
-cumulative(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
+cumulative(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, axes: Figure | None = None, observed_keywords: dict[str, str | int | float | bool | None] | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw the running total of the mean of the replicates, as `ResultsPlot.cumulative` draws one run.
@@ -36277,6 +36372,7 @@ Parameters:
 | `config`             | \`PlotConfig              | None\`      | Layout, size and style. If None, the defaults.                    |
 | `series`             | \`list\[str               | SeriesSum\] | None\`                                                            |
 | `axes`               | \`Figure                  | None\`      | A figure of commol to draw on, as in ResultsPlot.series.          |
+| `observed_keywords`  | \`dict\[str, str          | int         | float                                                             |
 | `**kwargs`           | \`str                     | int         | float                                                             |
 
 Returns:
@@ -36304,6 +36400,7 @@ def cumulative(
     config: "PlotConfig | None" = None,
     series: "list[str | SeriesSum] | None" = None,
     axes: "Figure | None" = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """
@@ -36324,6 +36421,8 @@ def cumulative(
         What to draw, as in `ResultsPlot.series`.
     axes : Figure | None
         A figure of commol to draw on, as in `ResultsPlot.series`.
+    observed_keywords : dict[str, str | int | float | bool | None] | None
+        The style of the observed points, as in `ResultsPlot.series`.
     **kwargs : str | int | float | bool | None
         Passed to ``Axes.plot`` for the line of the mean.
 
@@ -36349,6 +36448,7 @@ def cumulative(
         config=config,
         series=series,
         axes=axes,
+        observed_keywords=observed_keywords,
         **kwargs,
     )
 ```
@@ -36356,7 +36456,7 @@ def cumulative(
 #### observations
 
 ```python
-observations(observed_data: list[ObservedDataPoint], output_file: str | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', confidence_level: float = 0.95, axes: Figure | None = None, window_style: Literal['steps', 'points'] = 'steps', band_keywords: dict[str, str | int | float | bool | None] | None = None, **kwargs: str | int | float | bool | None) -> Figure
+observations(observed_data: list[ObservedDataPoint], output_file: str | None = None, calibration_result: CalibrationResult | None = None, config: PlotConfig | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', confidence_level: float = 0.95, axes: Figure | None = None, window_style: Literal['steps', 'points'] = 'steps', band_keywords: dict[str, str | int | float | bool | None] | None = None, observed_keywords: dict[str, str | int | float | bool | None] | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw each observed series with the mean of the replicates and their band, read through its observation operator, one panel per label.
@@ -36379,6 +36479,7 @@ Parameters:
 | `axes`               | \`Figure                     | None\`                                                                                                                                                     | A figure of commol to draw on, as in ResultsPlot.observations.     |
 | `window_style`       | `Literal['steps', 'points']` | How a value with a window is drawn, as in ResultsPlot.observations. With "points", the band is one area through the values at their at, with no rectangle. | `'steps'`                                                          |
 | `band_keywords`      | \`dict\[str, str             | int                                                                                                                                                        | float                                                              |
+| `observed_keywords`  | \`dict\[str, str             | int                                                                                                                                                        | float                                                              |
 | `**kwargs`           | \`str                        | int                                                                                                                                                        | float                                                              |
 
 Returns:
@@ -36412,6 +36513,7 @@ def observations(
     axes: "Figure | None" = None,
     window_style: Literal["steps", "points"] = "steps",
     band_keywords: dict[str, str | int | float | bool | None] | None = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """
@@ -36457,6 +36559,8 @@ def observations(
     band_keywords : dict[str, str | int | float | bool | None] | None
         Passed to the band: to each rectangle of ``Axes.bar`` and to
         ``Axes.fill_between``, such as ``{"alpha": 0.15}``.
+    observed_keywords : dict[str, str | int | float | bool | None] | None
+        The style of the observed points, as in `ResultsPlot.series`.
     **kwargs : str | int | float | bool | None
         Passed to ``Axes.plot`` for the steps (with ``"steps"``) or the
         markers (with ``"points"``) and the guide of the mean.
@@ -36490,6 +36594,7 @@ def observations(
         axes=axes,
         window_style=window_style,
         band_keywords=band_keywords,
+        observed_keywords=observed_keywords,
         **kwargs,
     )
 ```
@@ -39204,6 +39309,8 @@ class PredictivePlot:
         prediction_intervals: "PredictionIntervalsData | None" = None,
         confidence_level: float = 0.95,
         axes: "Figure | None" = None,
+        band_keywords: dict[str, str | int | float | bool | None] | None = None,
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -39243,6 +39350,11 @@ class PredictivePlot:
             The level of the band, strictly between 0 and 1.
         axes : Figure | None
             A figure of commol to draw on, as in `ResultsPlot.series`.
+        band_keywords : dict[str, str | int | float | bool | None] | None
+            Passed to ``Axes.fill_between`` of the band of the model, such as
+            ``{"alpha": 0.15}``. The prediction intervals keep their style.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            The style of the observed points, as in `ResultsPlot.series`.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the line of the median.
 
@@ -39257,8 +39369,9 @@ class PredictivePlot:
             If an observation names an unknown output or factor; a
             `SeriesSum` of ``series`` has the label of an output, of a bin or
             accumulator id or of another sum, or sums an output twice; the
-            confidence level is out of range; or ``axes`` has no panel of a
-            series.
+            confidence level is out of range; ``axes`` has no panel of a
+            series; or `observed_keywords` hold ``label`` or are given with no
+            observed points.
         KeyError
             If an entry of ``series``, or a series of a `SeriesSum`, is
             neither an output nor a bin or accumulator id of the model.
@@ -39278,6 +39391,8 @@ class PredictivePlot:
             prediction_intervals=prediction_intervals,
             confidence_level=confidence_level,
             axes=axes,
+            band_keywords=band_keywords,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -39289,6 +39404,8 @@ class PredictivePlot:
         series: "list[str | SeriesSum] | None" = None,
         confidence_level: float = 0.95,
         axes: "Figure | None" = None,
+        band_keywords: dict[str, str | int | float | bool | None] | None = None,
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -39311,6 +39428,10 @@ class PredictivePlot:
             The level of the band, strictly between 0 and 1.
         axes : Figure | None
             A figure of commol to draw on, as in `ResultsPlot.series`.
+        band_keywords : dict[str, str | int | float | bool | None] | None
+            Passed to ``Axes.fill_between`` of the band, as in `series`.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            The style of the observed points, as in `ResultsPlot.series`.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the line of the median.
 
@@ -39327,8 +39448,9 @@ class PredictivePlot:
             a position or a window start the engine does not accept; a
             `SeriesSum` of ``series`` has the label of an output, of a bin or
             accumulator id or of another sum, or sums an output twice;
-            the confidence level is out of range; or ``axes`` has no panel of a
-            series.
+            the confidence level is out of range; ``axes`` has no panel of a
+            series; or `observed_keywords` hold ``label`` or are given with no
+            observed points.
         KeyError
             If an entry of ``series``, or a series of a `SeriesSum`, is
             neither an output nor a bin or accumulator id of the model.
@@ -39343,6 +39465,8 @@ class PredictivePlot:
             series=series,
             confidence_level=confidence_level,
             axes=axes,
+            band_keywords=band_keywords,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -39359,6 +39483,7 @@ class PredictivePlot:
         axes: "Figure | None" = None,
         window_style: Literal["steps", "points"] = "steps",
         band_keywords: dict[str, str | int | float | bool | None] | None = None,
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -39406,6 +39531,8 @@ class PredictivePlot:
         band_keywords : dict[str, str | int | float | bool | None] | None
             Passed to the band: to each rectangle of ``Axes.bar`` and to
             ``Axes.fill_between``, such as ``{"alpha": 0.15}``.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            The style of the observed points, as in `ResultsPlot.series`.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the steps (with ``"steps"``) or the
             markers (with ``"points"``) and the guide of the median.
@@ -39420,8 +39547,9 @@ class PredictivePlot:
         ValueError
             If there are no observations, an observation names an unknown
             output or factor, the confidence level is out of range,
-            ``axes`` has no panel of a label, or `window_style` is neither
-            ``"steps"`` nor ``"points"``.
+            ``axes`` has no panel of a label, `window_style` is neither
+            ``"steps"`` nor ``"points"``, or `observed_keywords` hold
+            ``label``.
         ImportError
             If matplotlib is not installed (``pip install 'commol[plot]'``).
         """
@@ -39438,6 +39566,7 @@ class PredictivePlot:
             axes=axes,
             window_style=window_style,
             band_keywords=band_keywords,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -39515,7 +39644,7 @@ def __init__(self, predictive: "Predictive") -> None:
 #### series
 
 ```python
-series(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', prediction_intervals: PredictionIntervalsData | None = None, confidence_level: float = 0.95, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
+series(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', prediction_intervals: PredictionIntervalsData | None = None, confidence_level: float = 0.95, axes: Figure | None = None, band_keywords: dict[str, str | int | float | bool | None] | None = None, observed_keywords: dict[str, str | int | float | bool | None] | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw the weighted median of the draws of each series and their band, one panel per series.
@@ -39537,6 +39666,8 @@ Parameters:
 | `prediction_intervals` | \`PredictionIntervalsData  | None\`                                           | Prediction intervals of a conformal method, as in ResultsPlot.series.                                           |
 | `confidence_level`     | `float`                    | The level of the band, strictly between 0 and 1. | `0.95`                                                                                                          |
 | `axes`                 | \`Figure                   | None\`                                           | A figure of commol to draw on, as in ResultsPlot.series.                                                        |
+| `band_keywords`        | \`dict\[str, str           | int                                              | float                                                                                                           |
+| `observed_keywords`    | \`dict\[str, str           | int                                              | float                                                                                                           |
 | `**kwargs`             | \`str                      | int                                              | float                                                                                                           |
 
 Returns:
@@ -39547,11 +39678,11 @@ Returns:
 
 Raises:
 
-| Type          | Description                                                                                                                                                                                                                                           |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValueError`  | If an observation names an unknown output or factor; a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; the confidence level is out of range; or axes has no panel of a series. |
-| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                                                                                                                     |
-| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                          |
+| Type          | Description                                                                                                                                                                                                                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ValueError`  | If an observation names an unknown output or factor; a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; the confidence level is out of range; axes has no panel of a series; or observed_keywords hold label or are given with no observed points. |
+| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                                                                                                                                                                                        |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                                                                                             |
 
 Source code in `commol/uncertainty/plots.py`
 
@@ -39569,6 +39700,8 @@ def series(
     prediction_intervals: "PredictionIntervalsData | None" = None,
     confidence_level: float = 0.95,
     axes: "Figure | None" = None,
+    band_keywords: dict[str, str | int | float | bool | None] | None = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """
@@ -39608,6 +39741,11 @@ def series(
         The level of the band, strictly between 0 and 1.
     axes : Figure | None
         A figure of commol to draw on, as in `ResultsPlot.series`.
+    band_keywords : dict[str, str | int | float | bool | None] | None
+        Passed to ``Axes.fill_between`` of the band of the model, such as
+        ``{"alpha": 0.15}``. The prediction intervals keep their style.
+    observed_keywords : dict[str, str | int | float | bool | None] | None
+        The style of the observed points, as in `ResultsPlot.series`.
     **kwargs : str | int | float | bool | None
         Passed to ``Axes.plot`` for the line of the median.
 
@@ -39622,8 +39760,9 @@ def series(
         If an observation names an unknown output or factor; a
         `SeriesSum` of ``series`` has the label of an output, of a bin or
         accumulator id or of another sum, or sums an output twice; the
-        confidence level is out of range; or ``axes`` has no panel of a
-        series.
+        confidence level is out of range; ``axes`` has no panel of a
+        series; or `observed_keywords` hold ``label`` or are given with no
+        observed points.
     KeyError
         If an entry of ``series``, or a series of a `SeriesSum`, is
         neither an output nor a bin or accumulator id of the model.
@@ -39643,6 +39782,8 @@ def series(
         prediction_intervals=prediction_intervals,
         confidence_level=confidence_level,
         axes=axes,
+        band_keywords=band_keywords,
+        observed_keywords=observed_keywords,
         **kwargs,
     )
 ```
@@ -39650,22 +39791,24 @@ def series(
 #### cumulative
 
 ```python
-cumulative(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, confidence_level: float = 0.95, axes: Figure | None = None, **kwargs: str | int | float | bool | None) -> Figure
+cumulative(output_file: str | None = None, observed_data: list[ObservedDataPoint] | None = None, config: PlotConfig | None = None, series: list[str | SeriesSum] | None = None, confidence_level: float = 0.95, axes: Figure | None = None, band_keywords: dict[str, str | int | float | bool | None] | None = None, observed_keywords: dict[str, str | int | float | bool | None] | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw the weighted median and the band of the running total of each series across the draws, one panel per series.
 
 Parameters:
 
-| Name               | Type                      | Description                                      | Default                                                                                                                                                                                        |
-| ------------------ | ------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `output_file`      | \`str                     | None\`                                           | Path to save the figure to. If None, the figure is only returned.                                                                                                                              |
-| `observed_data`    | \`list[ObservedDataPoint] | None\`                                           | Observations, drawn as their running total on the panel of their label. Each observation, less its background, is divided by its scale and by the weighted median of its factor in the sample. |
-| `config`           | \`PlotConfig              | None\`                                           | Layout, size and style. If None, the defaults.                                                                                                                                                 |
-| `series`           | \`list\[str               | SeriesSum\]                                      | None\`                                                                                                                                                                                         |
-| `confidence_level` | `float`                   | The level of the band, strictly between 0 and 1. | `0.95`                                                                                                                                                                                         |
-| `axes`             | \`Figure                  | None\`                                           | A figure of commol to draw on, as in ResultsPlot.series.                                                                                                                                       |
-| `**kwargs`         | \`str                     | int                                              | float                                                                                                                                                                                          |
+| Name                | Type                      | Description                                      | Default                                                                                                                                                                                        |
+| ------------------- | ------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `output_file`       | \`str                     | None\`                                           | Path to save the figure to. If None, the figure is only returned.                                                                                                                              |
+| `observed_data`     | \`list[ObservedDataPoint] | None\`                                           | Observations, drawn as their running total on the panel of their label. Each observation, less its background, is divided by its scale and by the weighted median of its factor in the sample. |
+| `config`            | \`PlotConfig              | None\`                                           | Layout, size and style. If None, the defaults.                                                                                                                                                 |
+| `series`            | \`list\[str               | SeriesSum\]                                      | None\`                                                                                                                                                                                         |
+| `confidence_level`  | `float`                   | The level of the band, strictly between 0 and 1. | `0.95`                                                                                                                                                                                         |
+| `axes`              | \`Figure                  | None\`                                           | A figure of commol to draw on, as in ResultsPlot.series.                                                                                                                                       |
+| `band_keywords`     | \`dict\[str, str          | int                                              | float                                                                                                                                                                                          |
+| `observed_keywords` | \`dict\[str, str          | int                                              | float                                                                                                                                                                                          |
+| `**kwargs`          | \`str                     | int                                              | float                                                                                                                                                                                          |
 
 Returns:
 
@@ -39675,11 +39818,11 @@ Returns:
 
 Raises:
 
-| Type          | Description                                                                                                                                                                                                                                                                                                                                                                                 |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValueError`  | If an observation with a factor names a factor the problem does not have, a parameter that is not a factor, an unknown output, or a position or a window start the engine does not accept; a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; the confidence level is out of range; or axes has no panel of a series. |
-| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                                                                                                                                                                                                                                                           |
-| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                                                                                                                                                                |
+| Type          | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValueError`  | If an observation with a factor names a factor the problem does not have, a parameter that is not a factor, an unknown output, or a position or a window start the engine does not accept; a SeriesSum of series has the label of an output, of a bin or accumulator id or of another sum, or sums an output twice; the confidence level is out of range; axes has no panel of a series; or observed_keywords hold label or are given with no observed points. |
+| `KeyError`    | If an entry of series, or a series of a SeriesSum, is neither an output nor a bin or accumulator id of the model.                                                                                                                                                                                                                                                                                                                                              |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 Source code in `commol/uncertainty/plots.py`
 
@@ -39692,6 +39835,8 @@ def cumulative(
     series: "list[str | SeriesSum] | None" = None,
     confidence_level: float = 0.95,
     axes: "Figure | None" = None,
+    band_keywords: dict[str, str | int | float | bool | None] | None = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """
@@ -39714,6 +39859,10 @@ def cumulative(
         The level of the band, strictly between 0 and 1.
     axes : Figure | None
         A figure of commol to draw on, as in `ResultsPlot.series`.
+    band_keywords : dict[str, str | int | float | bool | None] | None
+        Passed to ``Axes.fill_between`` of the band, as in `series`.
+    observed_keywords : dict[str, str | int | float | bool | None] | None
+        The style of the observed points, as in `ResultsPlot.series`.
     **kwargs : str | int | float | bool | None
         Passed to ``Axes.plot`` for the line of the median.
 
@@ -39730,8 +39879,9 @@ def cumulative(
         a position or a window start the engine does not accept; a
         `SeriesSum` of ``series`` has the label of an output, of a bin or
         accumulator id or of another sum, or sums an output twice;
-        the confidence level is out of range; or ``axes`` has no panel of a
-        series.
+        the confidence level is out of range; ``axes`` has no panel of a
+        series; or `observed_keywords` hold ``label`` or are given with no
+        observed points.
     KeyError
         If an entry of ``series``, or a series of a `SeriesSum`, is
         neither an output nor a bin or accumulator id of the model.
@@ -39746,6 +39896,8 @@ def cumulative(
         series=series,
         confidence_level=confidence_level,
         axes=axes,
+        band_keywords=band_keywords,
+        observed_keywords=observed_keywords,
         **kwargs,
     )
 ```
@@ -39753,7 +39905,7 @@ def cumulative(
 #### observations
 
 ```python
-observations(observed_data: list[ObservedDataPoint], output_file: str | None = None, config: PlotConfig | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', confidence_level: float = 0.95, axes: Figure | None = None, window_style: Literal['steps', 'points'] = 'steps', band_keywords: dict[str, str | int | float | bool | None] | None = None, **kwargs: str | int | float | bool | None) -> Figure
+observations(observed_data: list[ObservedDataPoint], output_file: str | None = None, config: PlotConfig | None = None, show_legend: bool = True, position_label: Callable[[float], str] | None = None, tick_every: float | None = None, x_label: str = 'Step', confidence_level: float = 0.95, axes: Figure | None = None, window_style: Literal['steps', 'points'] = 'steps', band_keywords: dict[str, str | int | float | bool | None] | None = None, observed_keywords: dict[str, str | int | float | bool | None] | None = None, **kwargs: str | int | float | bool | None) -> Figure
 ```
 
 Draw each observed series with the weighted median of the draws and their band, read through its observation operator, one panel per label.
@@ -39762,20 +39914,21 @@ The values are those of `at_observations(observed_data, NoNoise())`: each draw's
 
 Parameters:
 
-| Name               | Type                         | Description                                                                                                                                                | Default                                                            |
-| ------------------ | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `observed_data`    | `list[ObservedDataPoint]`    | The observations, as in ResultsPlot.observations.                                                                                                          | *required*                                                         |
-| `output_file`      | \`str                        | None\`                                                                                                                                                     | Path to save the figure to. If None, the figure is only returned.  |
-| `config`           | \`PlotConfig                 | None\`                                                                                                                                                     | Layout and style. If None, the defaults.                           |
-| `show_legend`      | `bool`                       | Whether each panel shows its legend.                                                                                                                       | `True`                                                             |
-| `position_label`   | \`Callable\[[float], str\]   | None\`                                                                                                                                                     | Turns a position into a tick label, as in ResultsPlot.series.      |
-| `tick_every`       | \`float                      | None\`                                                                                                                                                     | The distance between labelled positions, as in ResultsPlot.series. |
-| `x_label`          | `str`                        | The label of the x axis.                                                                                                                                   | `'Step'`                                                           |
-| `confidence_level` | `float`                      | The level of the band, strictly between 0 and 1.                                                                                                           | `0.95`                                                             |
-| `axes`             | \`Figure                     | None\`                                                                                                                                                     | A figure of commol to draw on, as in ResultsPlot.observations.     |
-| `window_style`     | `Literal['steps', 'points']` | How a value with a window is drawn, as in ResultsPlot.observations. With "points", the band is one area through the values at their at, with no rectangle. | `'steps'`                                                          |
-| `band_keywords`    | \`dict\[str, str             | int                                                                                                                                                        | float                                                              |
-| `**kwargs`         | \`str                        | int                                                                                                                                                        | float                                                              |
+| Name                | Type                         | Description                                                                                                                                                | Default                                                            |
+| ------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `observed_data`     | `list[ObservedDataPoint]`    | The observations, as in ResultsPlot.observations.                                                                                                          | *required*                                                         |
+| `output_file`       | \`str                        | None\`                                                                                                                                                     | Path to save the figure to. If None, the figure is only returned.  |
+| `config`            | \`PlotConfig                 | None\`                                                                                                                                                     | Layout and style. If None, the defaults.                           |
+| `show_legend`       | `bool`                       | Whether each panel shows its legend.                                                                                                                       | `True`                                                             |
+| `position_label`    | \`Callable\[[float], str\]   | None\`                                                                                                                                                     | Turns a position into a tick label, as in ResultsPlot.series.      |
+| `tick_every`        | \`float                      | None\`                                                                                                                                                     | The distance between labelled positions, as in ResultsPlot.series. |
+| `x_label`           | `str`                        | The label of the x axis.                                                                                                                                   | `'Step'`                                                           |
+| `confidence_level`  | `float`                      | The level of the band, strictly between 0 and 1.                                                                                                           | `0.95`                                                             |
+| `axes`              | \`Figure                     | None\`                                                                                                                                                     | A figure of commol to draw on, as in ResultsPlot.observations.     |
+| `window_style`      | `Literal['steps', 'points']` | How a value with a window is drawn, as in ResultsPlot.observations. With "points", the band is one area through the values at their at, with no rectangle. | `'steps'`                                                          |
+| `band_keywords`     | \`dict\[str, str             | int                                                                                                                                                        | float                                                              |
+| `observed_keywords` | \`dict\[str, str             | int                                                                                                                                                        | float                                                              |
+| `**kwargs`          | \`str                        | int                                                                                                                                                        | float                                                              |
 
 Returns:
 
@@ -39785,10 +39938,10 @@ Returns:
 
 Raises:
 
-| Type          | Description                                                                                                                                                                                          |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ValueError`  | If there are no observations, an observation names an unknown output or factor, the confidence level is out of range, axes has no panel of a label, or window_style is neither "steps" nor "points". |
-| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                         |
+| Type          | Description                                                                                                                                                                                                                        |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ValueError`  | If there are no observations, an observation names an unknown output or factor, the confidence level is out of range, axes has no panel of a label, window_style is neither "steps" nor "points", or observed_keywords hold label. |
+| `ImportError` | If matplotlib is not installed (pip install 'commol[plot]').                                                                                                                                                                       |
 
 Source code in `commol/uncertainty/plots.py`
 
@@ -39806,6 +39959,7 @@ def observations(
     axes: "Figure | None" = None,
     window_style: Literal["steps", "points"] = "steps",
     band_keywords: dict[str, str | int | float | bool | None] | None = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """
@@ -39853,6 +40007,8 @@ def observations(
     band_keywords : dict[str, str | int | float | bool | None] | None
         Passed to the band: to each rectangle of ``Axes.bar`` and to
         ``Axes.fill_between``, such as ``{"alpha": 0.15}``.
+    observed_keywords : dict[str, str | int | float | bool | None] | None
+        The style of the observed points, as in `ResultsPlot.series`.
     **kwargs : str | int | float | bool | None
         Passed to ``Axes.plot`` for the steps (with ``"steps"``) or the
         markers (with ``"points"``) and the guide of the median.
@@ -39867,8 +40023,9 @@ def observations(
     ValueError
         If there are no observations, an observation names an unknown
         output or factor, the confidence level is out of range,
-        ``axes`` has no panel of a label, or `window_style` is neither
-        ``"steps"`` nor ``"points"``.
+        ``axes`` has no panel of a label, `window_style` is neither
+        ``"steps"`` nor ``"points"``, or `observed_keywords` hold
+        ``label``.
     ImportError
         If matplotlib is not installed (``pip install 'commol[plot]'``).
     """
@@ -39885,6 +40042,7 @@ def observations(
         axes=axes,
         window_style=window_style,
         band_keywords=band_keywords,
+        observed_keywords=observed_keywords,
         **kwargs,
     )
 ```
@@ -41417,6 +41575,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- `observed_keywords={...}` of `plot.series`, `plot.cumulative` and `plot.observations` (of `SimulationResults`, `SimulationReplicates` and `Predictive`) and of `plot_compared`, with both kinds of panels: passed to `Axes.scatter` of the observed points, each in place of the default of its name (red, `s=30`, `alpha=0.7`, above the model), such as `{"s": 18}`. The label of the points stays that of commol: `label` raises `ValueError`, as does `observed_keywords` on a figure with no observed points. `band_keywords={...}` now also styles the band of the model in `plot.series` of replicates and of a predictive, in `plot.cumulative` of a predictive and in `plot_compared(panels="series")`, with or without `window`, where each band keeps the color of its key; the prediction intervals keep their style. Without them, the figures draw as before. See [Plotting](https://munqu.github.io/commol/latest/guide/simulations/#plotting).
 - `window_style="points"` of `plot.observations` (of `SimulationResults`, `SimulationReplicates` and `Predictive`) and of `plot_compared(panels="observations")`: a value with a window is a point at `at`, the end of its window, which the legend shows for the model, and the band of replicates or of a predictive is one area filled through the values at their `at`. The default, `"steps"`, draws as before. With `"points"`, the other keyword arguments style the points. `band_keywords={...}`, for replicates, a predictive and `plot_compared(panels="observations")`, styles the band in either style. See [A panel per observed series](https://munqu.github.io/commol/latest/guide/simulations/#a-panel-per-observed-series).
 - `commol.plotting.SeriesSum(label, series)`: an entry of `series` of `plot.series`, `plot.cumulative` and `plot_compared` that draws the sum of several output names, bin or accumulator ids on one panel, under its own label. Replicates and draws are summed first, so the band of the sum is the band of the sums of each replicate or draw, with the weights of the draws; with `window`, the line is the gain of the sum over each window. The panel draws the observations of its label. See [A panel of a sum](https://munqu.github.io/commol/latest/guide/simulations/#a-panel-of-a-sum).
 - `commol.plotting.plot_forest({quantity: {row: estimate}}, reference=..., highlight=...)`: a forest plot, one panel per quantity and one row per result or method, with the central value as a point and its interval as a line, an optional dashed rule (such as 0) and one row in color. An estimate is a `ParameterSummary` (`ParameterSample.summary`), a `ScenarioSummary` (`Scenarios.summary`, `Scenarios.compare`), the mapping of `member_statistics` or of a block of a report, or a tuple `(centre, lower, upper)`, drawn as given. See [Compare intervals in a forest plot](https://munqu.github.io/commol/latest/guide/simulations/#compare-intervals-in-a-forest-plot).

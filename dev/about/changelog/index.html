@@ -5624,6 +5624,19 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <h2 id="unreleased">[Unreleased]<a class="headerlink" href="#unreleased" title="Permanent link">&para;</a></h2>
 <h3 id="added">Added<a class="headerlink" href="#added" title="Permanent link">&para;</a></h3>
 <ul>
+<li><code>observed_keywords={...}</code> of <code>plot.series</code>, <code>plot.cumulative</code> and
+  <code>plot.observations</code> (of <code>SimulationResults</code>, <code>SimulationReplicates</code> and
+  <code>Predictive</code>) and of <code>plot_compared</code>, with both kinds of panels: passed to
+  <code>Axes.scatter</code> of the observed points, each in place of the default of its
+  name (red, <code>s=30</code>, <code>alpha=0.7</code>, above the model), such as <code>{"s": 18}</code>. The
+  label of the points stays that of commol: <code>label</code> raises <code>ValueError</code>, as
+  does <code>observed_keywords</code> on a figure with no observed points.
+  <code>band_keywords={...}</code> now also styles the band of the model in
+  <code>plot.series</code> of replicates and of a predictive, in <code>plot.cumulative</code> of a
+  predictive and in <code>plot_compared(panels="series")</code>, with or without
+  <code>window</code>, where each band keeps the color of its key; the prediction
+  intervals keep their style. Without them, the figures draw as before. See
+  <a href="../../guide/simulations/#plotting">Plotting</a>.</li>
 <li><code>window_style="points"</code> of <code>plot.observations</code> (of <code>SimulationResults</code>,
   <code>SimulationReplicates</code> and <code>Predictive</code>) and of
   <code>plot_compared(panels="observations")</code>: a value with a window is a point at

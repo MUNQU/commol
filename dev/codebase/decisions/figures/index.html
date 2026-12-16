@@ -4213,8 +4213,20 @@ builds the data of its figures, and <code>plotting/</code> draws them:</p>
 <td>An option, not the one drawing: the steps say that a value is a total, which some figures want, and a new default would change the figures of every user. The marker sits at <code>at</code>, where the observed point and the gains of <code>plot_compared(..., window=w)</code> sit, so the three figures of one quantity agree; the middle of the window would split the model from its data. The area has no break at a gap, as for values with no window, since a break needs a rule of gaps across labels of different windows. A value with no window keeps its guide in both styles.</td>
 </tr>
 <tr>
-<td><code>band_keywords</code>, of replicates, of a predictive and of <code>plot_compared(panels="observations")</code>, go to the artist of the band (each rectangle of <code>Axes.bar</code>, or <code>Axes.fill_between</code>); <code>**kwargs</code> go to the steps or the markers and the guide</td>
-<td>One dict for one other artist keeps the two apart; fixed arguments (<code>band_alpha</code>, <code>band_color</code>, …) would grow one by one. <code>plot_compared(panels="series")</code> raises <code>ValueError</code> on it, since its bands do not read it. A run has no band, so its accessor has no <code>band_keywords</code>.</td>
+<td><code>band_keywords</code> go to the artist of the band of the model (each rectangle of <code>Axes.bar</code>, or the area of <code>Axes.fill_between</code>, through <code>_fill</code>), set on it after it is drawn; <code>**kwargs</code> go to the line, the steps or the markers and the guide. Every figure that draws a band of the model takes it: <code>series</code> of replicates and of a predictive, <code>cumulative</code> of a predictive, <code>observations</code> of both, and <code>plot_compared</code> with both kinds of panels, with or without <code>window</code>, where each band keeps the color of its key</td>
+<td>One idea, one name: an argument of only <code>plot.observations</code> would leave the same band unstyled in <code>plot.series</code> of the same result, and a caller would learn two rules. One dict for one other artist keeps the two apart; fixed arguments (<code>band_alpha</code>, <code>band_color</code>, …) would grow one by one. The names of an area (<code>alpha</code>, <code>color</code>, <code>linewidth</code>) are the same in the call and on the artist, so setting them after drawing keeps the defaults of commol in one call. A run has no band, and <code>cumulative</code> of replicates draws their mean alone, so neither takes <code>band_keywords</code>.</td>
+</tr>
+<tr>
+<td><code>band_keywords</code> leave the prediction intervals of <code>plot.series</code> (<code>_draw_panel</code>) in the style of commol</td>
+<td>The prediction intervals are another band, with their own legend: styling both with one dict would make them look alike, and they mean different things.</td>
+</tr>
+<tr>
+<td><code>observed_keywords</code>, of every figure that draws observed points (<code>series</code>, <code>cumulative</code> and <code>observations</code> of a run, of replicates and of a predictive, and <code>plot_compared</code> with both kinds of panels), go to the <code>Axes.scatter</code> call of <code>_draw_observed</code>, each in place of the default of its name in <code>OBSERVED_STYLE</code> (red, <code>s=30</code>, <code>alpha=0.7</code>, <code>zorder=5</code>); <code>label</code> stays that of commol</td>
+<td>The size of a scatter is <code>s</code> in the call; after drawing it is <code>PathCollection.set_sizes([…])</code>, a list that a dict of plain values cannot hold, and the caller would have to know the names of <code>Collection</code>. A dict, as <code>band_keywords</code>, and not <code>observed_size</code>, <code>observed_color</code>, …, which would grow one by one. Before, an application restyled the points after commol drew them, by finding the collection labelled <code>"Observed"</code>, which depends on how commol builds the figure.</td>
+</tr>
+<tr>
+<td><code>observed_keywords</code> with <code>label</code>, or on a figure with no observed points, raise <code>ValueError</code> (<code>_check_observed_keywords</code>)</td>
+<td>An argument with nothing to style is a mistake of the caller, and a silent no-op hides it. The label names the points in the legend, which the figure and the applications read.</td>
 </tr>
 <tr>
 <td><code>plot_compared(..., panels="observations")</code> draws one panel per observed series, each result read as <code>plot.observations</code> reads it (<code>compared_observation_panels</code> over <code>PanelSource._observation_panels</code> of each accessor); the default <code>panels="series"</code> draws one panel per series</td>
@@ -4252,7 +4264,14 @@ builds the data of its figures, and <code>plotting/</code> draws them:</p>
 <code>test_a_windowed_value_is_drawn_as_a_step_over_its_window</code>),
 <code>tests/plotting/test_window_style.py</code> (<code>test_a_windowed_value_is_a_point_at_its_end</code>,
 <code>test_the_band_is_one_area_through_the_ends</code>,
-<code>test_band_keywords_style_the_band</code>) and
+<code>test_band_keywords_style_the_band</code>),
+<code>tests/plotting/test_figure_keywords.py</code> (<code>test_every_figure_of_observed_points_takes_observed_keywords</code>,
+<code>test_observed_keywords_replace_their_defaults</code>,
+<code>test_observed_keywords_need_observed_points</code>,
+<code>test_the_label_of_the_observed_points_is_refused</code>,
+<code>test_every_figure_of_bands_takes_band_keywords</code>,
+<code>test_compared_bands_keep_their_colours</code>,
+<code>test_band_keywords_leave_the_prediction_intervals</code>) and
 <code>tests/plotting/test_panels.py::test_the_panels_of_a_run_need_no_matplotlib</code>.</p>
 
 
