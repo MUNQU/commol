@@ -463,8 +463,9 @@ pub trait SensitivitySource: Sync {
 }
 
 /// The root mean square of the observed values of the series of each
-/// observation, or 1 for a series whose values are all zero: the scale of
-/// each row of the sensitivities of the design of the observations.
+/// observation, or 1 for a series whose root mean square is 0 or subnormal
+/// ([`series_rms`]): the scale of each row of the sensitivities of the
+/// design of the observations.
 pub fn observation_rms(observed_data: &[ObservedDataPoint]) -> Vec<f64> {
     let labels: Vec<String> = observed_data.iter().map(|obs| obs.label.clone()).collect();
     let values: Vec<f64> = observed_data.iter().map(|obs| obs.value).collect();

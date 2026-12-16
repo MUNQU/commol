@@ -759,7 +759,10 @@ fn floors<E: SimulationEngine>(problem: &CalibrationProblem<E>, fit: &[f64]) -> 
     let terms = problem.term_derivatives(fit, &predictions, &parts).ok()?;
     let engine = problem.forward().base_engine();
     let Accuracy { relative, absolute } = engine.accuracy();
-    // The error of the mean of each part, observation after observation.
+    // The error of the mean of each part, observation after observation, in
+    // the unit of the mean, as the derivatives of its term are
+    // (`TermDerivatives::units`): the square of an error in the units of a
+    // large scale can be above the largest number.
     let mut means = parts.iter();
     let errors: Vec<Vec<f64>> = problem
         .observed_data()
@@ -769,7 +772,10 @@ fn floors<E: SimulationEngine>(problem: &CalibrationProblem<E>, fit: &[f64]) -> 
             means
                 .by_ref()
                 .take(term.parts)
-                .map(|&mean| prediction_error(obs, mean, relative, absolute))
+                .zip(&term.units)
+                .map(|(&mean, &unit)| {
+                    libm::ldexp(prediction_error(obs, mean, relative, absolute), -unit)
+                })
                 .collect()
         })
         .collect();
@@ -806,10 +812,12 @@ fn floors<E: SimulationEngine>(problem: &CalibrationProblem<E>, fit: &[f64]) -> 
 
 /// `Σᵢ |ℓᵢ|`, the terms of the objective at `fit`: the weighted log
 /// densities with their constants for observation models; for a loss, the
-/// weighted squares, times the derivative of the root for the root mean
-/// squared error. `None` when the log densities cannot be computed. Only
-/// [`floors`] calls it, after the term derivatives, which the mean absolute
-/// error has not.
+/// weighted squares `S`, times the derivative `1/(2√(W S))` of the root for
+/// the root mean squared error, which is half of it: the loss of the run
+/// ([`commol_calibration::Discrepancy::of_run`]), whatever the unit of its
+/// residuals. `None` when
+/// the log densities cannot be computed. Only [`floors`] calls it, after the
+/// term derivatives, which the mean absolute error has not.
 fn term_magnitude<E: SimulationEngine>(
     problem: &CalibrationProblem<E>,
     fit: &[f64],
@@ -821,23 +829,10 @@ fn term_magnitude<E: SimulationEngine>(
         let terms = problem.pointwise_log_likelihood(fit, workspace).ok()?;
         return Some(terms.iter().map(|term| term.abs()).sum());
     }
-    let squares: f64 = discrepancy
-        .observed()
-        .iter()
-        .zip(predictions)
-        .zip(discrepancy.weights())
-        .zip(discrepancy.normalization())
-        .map(|(((y, mean), weight), normalization)| {
-            let residual = normalization * (y - mean);
-            weight * residual * residual
-        })
-        .sum();
+    let loss = discrepancy.of_run(fit, predictions, &[]).ok()?;
     match discrepancy.loss()? {
-        LossConfig::SumSquaredError => Some(squares),
-        LossConfig::RootMeanSquaredError => {
-            let weights: f64 = discrepancy.weights().iter().sum();
-            Some(0.5 * squares / (weights * squares).sqrt())
-        }
+        LossConfig::SumSquaredError => Some(loss),
+        LossConfig::RootMeanSquaredError => Some(0.5 * loss),
         // coverage: invariant, floors returns first, as this loss has no term derivatives
         LossConfig::MeanAbsoluteError => {
             unreachable!("the mean absolute error has no term derivatives")

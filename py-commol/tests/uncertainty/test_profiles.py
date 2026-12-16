@@ -37,6 +37,7 @@ from tests.support import (
     a_to_b_builder,
     bounded,
     build,
+    far_calibrator,
     flow_observations,
     line_calibrator,
     structural_zero_calibrator,
@@ -544,4 +545,24 @@ def test_a_count_of_zero_at_a_mean_of_zero_keeps_the_floors() -> None:
     # The rounding of the sum grows with its 40 terms instead of 30.
     assert with_zeros.evaluation_floor == pytest.approx(
         without.evaluation_floor, rel=0.5
+    )
+
+
+def test_a_small_standard_deviation_keeps_the_floors() -> None:
+    # The observation "far" sees 1e-170 times B with an sd of 1e-170, whose
+    # square is below any number: its information and the error of a run on
+    # it are read in the unit of the sd, so the floor is a number and the
+    # verdict is the one at a scale of 1.
+    method = ProfileLikelihood(
+        parameters=["c"], threshold=Threshold.chi_square(0.9), max_steps=20
+    )
+
+    expected = far_calibrator(1.0, far=0.2, sd=1.0).uncertainty(method)
+    result = far_calibrator(1e-170, far=0.2, sd=1e-170).uncertainty(method)
+
+    assert result.evaluation_floor is not None
+    assert math.isfinite(result.evaluation_floor)
+    assert result.verdicts == expected.verdicts
+    assert result.intervals["c"].upper == pytest.approx(
+        expected.intervals["c"].upper, rel=1e-9
     )

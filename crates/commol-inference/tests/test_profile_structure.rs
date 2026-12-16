@@ -244,6 +244,140 @@ fn the_noise_floor_propagates_the_accuracy_of_a_run() {
     );
 }
 
+#[test]
+fn the_floors_of_a_normal_model_do_not_depend_on_the_unit_of_its_observations() {
+    // Each observation sees the share c of a·s·t, at c·(t + noise), with a
+    // normal model of sd c/2. A term has the derivatives −r/sd² and 1/sd² at
+    // its mean m, r = y − m, and a run errs by ε|m|: ν₁ = Σ |r| ε|m| / sd² and
+    // ν₂ = Σ ½ (ε|m| / sd)², the same at every c, while (ε|m|)² and 1/sd²
+    // leave the range of a number at 2^±600. The terms ℓ = ½ (r/sd)² +
+    // log(sd √(2π)) of Σ |ℓ| move with log c.
+    let fit = [1.0, 1.02];
+    let config = config();
+    let floors = |c: f64| {
+        let observations = NOISE
+            .iter()
+            .enumerate()
+            .map(|(i, e)| {
+                let t = (i + 1) as f64;
+                let mut obs = ObservedDataPoint::new(t, "x".to_string(), c * (t + e));
+                obs.scale = c;
+                obs
+            })
+            .collect();
+        let problem = CalibrationProblem::new(
+            ClosedForm {
+                formula: product,
+                parameters: HashMap::from([("a".to_string(), 0.1), ("s".to_string(), 0.5)]),
+            },
+            observations,
+            vec![
+                CalibrationParameter::new("a".to_string(), 0.1, 10.0),
+                CalibrationParameter::new("s".to_string(), 0.5, 2.0),
+            ],
+            None,
+            vec![],
+            DiscrepancyConfig::Likelihood(vec![(
+                "x".to_string(),
+                ObservationModel::Normal {
+                    sd: Argument::Value(0.5 * c),
+                },
+            )]),
+        )
+        .unwrap();
+        let tracer = ProfileTracer::new(&problem, &config, &fit, 0).unwrap();
+        (tracer.noise_floor(), tracer.evaluation_floor().unwrap())
+    };
+    let sd = 0.5;
+    let (mut first, mut second) = (0.0, 0.0);
+    let mut residuals = Vec::new();
+    for (i, e) in NOISE.iter().enumerate() {
+        let t = (i + 1) as f64;
+        let mean = fit[0] * fit[1] * t;
+        let (residual, error) = (t + e - mean, f64::EPSILON * mean);
+        first += residual.abs() * error / (sd * sd);
+        second += 0.5 * (error / sd) * (error / sd);
+        residuals.push(residual);
+    }
+    let magnitude = |c: f64| -> f64 {
+        let constant = (sd * c * (2.0 * std::f64::consts::PI).sqrt()).ln();
+        residuals
+            .iter()
+            .map(|residual| (0.5 * (residual / sd).powi(2) + constant).abs())
+            .sum()
+    };
+    let unit = f64::EPSILON / 2.0;
+    let gamma = 10.0 * unit / (1.0 - 10.0 * unit);
+    let (noise, _) = floors(1.0);
+    assert!(
+        (noise - first).abs() <= 1e-12 * first,
+        "{noise} against {first}"
+    );
+    for k in [0, -600, 600] {
+        let c = 2f64.powi(k);
+        let (scaled_noise, evaluation) = floors(c);
+        assert_eq!(scaled_noise, noise, "2^{k}");
+        let floor = 2.0 * (first + second) + 2.0 * gamma * magnitude(c);
+        assert!(
+            (evaluation - floor).abs() <= 1e-12 * floor,
+            "2^{k}: {evaluation} against {floor}"
+        );
+    }
+}
+
+#[test]
+fn the_floors_of_a_root_mean_squared_error_are_in_the_unit_of_its_observations() {
+    // The observations of the normal model above, with the root mean squared
+    // error of their residuals, not normalized: the loss, its derivatives
+    // times the error of a run, and so both floors are c times those at 1,
+    // while the squares of the residuals leave the range of a number at 2^±600.
+    let fit = [1.0, 1.02];
+    let config = config();
+    let floors = |c: f64| {
+        let observations = NOISE
+            .iter()
+            .enumerate()
+            .map(|(i, e)| {
+                let t = (i + 1) as f64;
+                let mut obs = ObservedDataPoint::new(t, "x".to_string(), c * (t + e));
+                obs.scale = c;
+                obs
+            })
+            .collect();
+        let problem = CalibrationProblem::new(
+            ClosedForm {
+                formula: product,
+                parameters: HashMap::from([("a".to_string(), 0.1), ("s".to_string(), 0.5)]),
+            },
+            observations,
+            vec![
+                CalibrationParameter::new("a".to_string(), 0.1, 10.0),
+                CalibrationParameter::new("s".to_string(), 0.5, 2.0),
+            ],
+            None,
+            vec![],
+            LossConfig::RootMeanSquaredError,
+        )
+        .unwrap();
+        let tracer = ProfileTracer::new(&problem, &config, &fit, 0).unwrap();
+        (tracer.noise_floor(), tracer.evaluation_floor().unwrap())
+    };
+    let (noise, evaluation) = floors(1.0);
+    assert!(noise > 0.0 && evaluation > noise);
+    for k in [-600, 600] {
+        let c = 2f64.powi(k);
+        let (scaled_noise, scaled_evaluation) = floors(c);
+        assert!(
+            (scaled_noise / c - noise).abs() <= 1e-12 * noise,
+            "2^{k}: {scaled_noise} against {noise}"
+        );
+        assert!(
+            (scaled_evaluation / c - evaluation).abs() <= 1e-12 * evaluation,
+            "2^{k}: {scaled_evaluation} against {evaluation}"
+        );
+    }
+}
+
 /// Nelder-Mead at its default sd_tolerance, 1e-6.
 fn default_config() -> OptimizationConfig {
     OptimizationConfig::NelderMead(NelderMeadConfig::default())

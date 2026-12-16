@@ -68,8 +68,9 @@ overflows, is skipped as infeasible.
 ## Finite sensitivities of any size give finite results
 
 A square of an entry above about `10¹⁵⁴` overflows. The scale of a series
-(`series_rms`) reads a sum of squares above the largest number from the norm
-of its values, so its scale stays finite, and other sums keep their bits. The
+(`series_rms`) reads its squares in the unit of its largest value
+([Calibration](calibration.md#one-meaning-of-an-observation-weight)), so it is
+finite, and sums in the range of the squares keep their bits. The
 scaled sensitivities are `J · (θ̃/s)`: the quotient first, so that neither a
 product nor a quotient leaves the range when the result does not. The norms
 of the structural rank (of the errors, its threshold) and of the collinearity

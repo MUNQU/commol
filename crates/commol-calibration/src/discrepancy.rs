@@ -10,7 +10,8 @@ use crate::feasibility::EvaluationError;
 use crate::likelihood::{Likelihood, ObservationModel, TermDerivatives, unnamed_noise};
 use crate::series::SeriesIndex;
 use crate::types::{
-    CalibrationParameter, CalibrationParameterType, LossConfig, ObservedDataPoint, ReplicateSummary,
+    CalibrationParameter, CalibrationParameterType, LossConfig, ObservedDataPoint,
+    ReplicateSummary, Squares,
 };
 
 /// Why the mean absolute error has no curvature, and what to use instead.
@@ -258,16 +259,7 @@ impl Discrepancy {
         parts: &[f64],
     ) -> Result<f64, EvaluationError> {
         match &self.measure {
-            Measure::Loss(loss) => Ok(loss.aggregate(
-                self.observed
-                    .iter()
-                    .zip(predictions)
-                    .zip(&self.weights)
-                    .zip(&self.normalization)
-                    .map(|(((observed, predicted), &weight), normalization)| {
-                        ((observed - predicted) * normalization, weight)
-                    }),
-            )),
+            Measure::Loss(loss) => Ok(loss.aggregate(self.residuals(predictions))),
             Measure::Likelihood(likelihood) => likelihood
                 .log_likelihood(values, parts)
                 .map(|log_likelihood| -log_likelihood),
@@ -333,12 +325,20 @@ impl Discrepancy {
     /// |---|---|---|
     /// | `SumSquaredError` | `−2 w n² r` | `2 w n²` |
     /// | `RootMeanSquaredError` | `−2 w n² r · c` | `2 w n² · c`, `c = 1 / (2 √(W · S))` |
-    /// | Observation models | `−w` times the scores ([`crate::Noise::sum_scores`]) | `w` times the Fisher information ([`crate::Noise::sum_information`]) |
+    /// | Observation models | `−w` times the scores ([`crate::Noise::scaled_sum_scores`]) | `w` times the Fisher information ([`crate::Noise::scaled_sum_information`]) |
+    ///
+    /// The mean of a loss is in the unit of the scale `1/n` of its series
+    /// (`unit_of_normalization`), 1 without a normalization, and an
+    /// observation model in those of [`crate::Noise::sum_units`]
+    /// ([`TermDerivatives::units`]): `n²` is above the largest number or
+    /// below the smallest for a series whose values are below about `1e-154`
+    /// or above `1e154`, and `n q` is in `(½, 1]`.
     ///
     /// `r = y − μ` is the residual, `n` the normalization of the observation,
     /// `S = Σ w (n r)²` and
     /// `W = Σ w`: the root mean squared error `√(S / W)` changes by `c` per
     /// unit of `S`, so its terms are those of the sum of squares times `c`.
+    /// `S` is read in the unit of the largest residual ([`Squares`]).
     ///
     /// # Errors
     ///
@@ -360,15 +360,16 @@ impl Discrepancy {
         let scale = match loss {
             LossConfig::SumSquaredError => 1.0,
             LossConfig::RootMeanSquaredError => {
-                let (sum, weight_sum) = self.squares(predictions);
-                if sum <= 0.0 || weight_sum <= 0.0 {
+                let squares = Squares::of(self.residuals(predictions));
+                if squares.sum <= 0.0 || squares.weights <= 0.0 {
                     return Err(TermError::NoCurvature(
                         "loss_function=\"rmse\" has no derivative at a perfect fit, where \
                          every residual is 0"
                             .to_string(),
                     ));
                 }
-                0.5 / (weight_sum * sum).sqrt()
+                // `1/(2√(W S))`, with `S = 4^k` times the sum in its unit.
+                libm::ldexp(0.5 / (squares.weights * squares.sum).sqrt(), -squares.unit)
             }
             LossConfig::MeanAbsoluteError => {
                 return Err(TermError::NoCurvature(NO_CURVATURE_OF_MAE.to_string()));
@@ -381,28 +382,29 @@ impl Discrepancy {
             .zip(&self.weights)
             .zip(&self.normalization)
             .map(|(((&y, &mean), &weight), &normalization)| {
-                let factor = 2.0 * weight * normalization * normalization * scale;
+                // `2 w n²` times `q²`, and the residual `n r` times `n q`.
+                let (unit, ratio) = unit_of_normalization(normalization);
+                let factor = 2.0 * weight * ratio * scale;
                 TermDerivatives {
                     parts: 1,
                     parameters: Vec::new(),
-                    gradient: vec![-factor * (y - mean)],
-                    curvature: vec![factor],
+                    units: vec![unit],
+                    gradient: vec![-factor * ((y - mean) * normalization)],
+                    curvature: vec![factor * ratio],
                 }
             })
             .collect())
     }
 
-    /// `(Σ w (n r)², Σ w)` of the predictions of one run.
-    fn squares(&self, predictions: &[f64]) -> (f64, f64) {
+    /// The normalized residuals `n r` of the predictions of one run, with
+    /// their weights.
+    fn residuals<'a>(&'a self, predictions: &'a [f64]) -> impl Iterator<Item = (f64, f64)> + 'a {
         self.observed
             .iter()
             .zip(predictions)
             .zip(&self.weights)
             .zip(&self.normalization)
-            .fold((0.0, 0.0), |(sum, weights), (((y, mean), &w), n)| {
-                let residual = (y - mean) * n;
-                (sum + w * residual * residual, weights + w)
-            })
+            .map(|(((y, mean), &weight), n)| ((y - mean) * n, weight))
     }
 
     /// The base of the penalty of an infeasible point, at least `1e10`: for
@@ -419,9 +421,23 @@ impl Discrepancy {
     }
 }
 
+/// The unit of the mean of an observation of a loss whose normalization is
+/// `n`: the exponent `k` of the power of two `q = 2^k` at or below the scale
+/// `1/n` of its series, and `n q`, in `(½, 1]`. 1 without a normalization.
+fn unit_of_normalization(n: f64) -> (i32, f64) {
+    // `n = fraction · 2^exponent`, with `fraction` in `[½, 1)`.
+    let (fraction, exponent) = libm::frexp(n);
+    let unit = if fraction == 0.5 {
+        1 - exponent
+    } else {
+        -exponent
+    };
+    (unit, libm::ldexp(n, unit))
+}
+
 /// The normalization factor of each observation: `1 / rms` of the observed
-/// values of its series (its label), or 1 for a series whose values are all
-/// (near) zero.
+/// values of its series (its label), or 1 for a series whose root mean square
+/// is 0 or subnormal ([`series_rms`]).
 pub fn observation_normalization(labels: &[String], observed: &[f64]) -> Vec<f64> {
     series_rms(labels, observed)
         .into_iter()
@@ -430,25 +446,19 @@ pub fn observation_normalization(labels: &[String], observed: &[f64]) -> Vec<f64
 }
 
 /// The scale of each value: the root mean square of the values of its series
-/// (its label), or 1 for a series whose values are all (near) zero. A sum of
-/// squares above the largest number is read from the norm of the values
-/// ([`commol_statistics::linear_algebra::norm`]), so the scale of values of
-/// any size is finite; other sums keep their plain value.
+/// (its label), or 1 for a series whose root mean square is 0 or subnormal,
+/// below `f64::MIN_POSITIVE`, whose inverse can overflow. The squares are
+/// read in the unit of the largest value ([`Squares`]), so the scale of a
+/// series of values above `1e154` or below `1e-154` is its own: it is the
+/// same, in a unit times that unit, whatever the unit of the values.
 pub fn series_rms(labels: &[String], values: &[f64]) -> Vec<f64> {
     let index = SeriesIndex::of_labels(labels);
     let scales: Vec<f64> = index
         .indices()
         .iter()
         .map(|members| {
-            let count = members.len() as f64;
-            let sum_squares: f64 = members.iter().map(|&i| values[i] * values[i]).sum();
-            let rms = if sum_squares.is_infinite() {
-                let series: Vec<f64> = members.iter().map(|&i| values[i]).collect();
-                commol_statistics::linear_algebra::norm(&series) / count.sqrt()
-            } else {
-                (sum_squares / count).sqrt()
-            };
-            if rms > f64::EPSILON { rms } else { 1.0 }
+            let rms = Squares::of(members.iter().map(|&i| (values[i], 1.0))).root_mean();
+            if rms >= f64::MIN_POSITIVE { rms } else { 1.0 }
         })
         .collect();
     index
@@ -511,6 +521,37 @@ mod tests {
         assert!((rms[0] / expected - 1.0).abs() < 1e-15, "{rms:?}");
         assert_eq!(rms[1], rms[0]);
         assert_eq!(rms[2], 2.0);
+    }
+
+    #[test]
+    fn a_series_has_its_own_scale_in_any_unit() {
+        // In a unit of 2^±600 the squares of A are beyond the range of a
+        // number, and its scale is 2^±600 times, bit for bit. B, below the
+        // machine epsilon, has its own scale too; a series of zeros or of
+        // subnormal numbers has 1, and its inverse is a number.
+        let labels: Vec<String> = ["A", "A", "B", "B", "C", "D"].map(String::from).to_vec();
+        let rms = 12.5_f64.sqrt();
+        for k in [-600, 0, 600] {
+            let unit = 2f64.powi(k);
+            let values = [3.0 * unit, 4.0 * unit, 1e-20, -1e-20, 0.0, 1e-310];
+            assert_eq!(
+                series_rms(&labels, &values),
+                [rms * unit, rms * unit, 1e-20, 1e-20, 1.0, 1.0]
+            );
+        }
+    }
+
+    #[test]
+    fn the_mean_of_a_loss_is_in_the_unit_of_the_scale_of_its_series() {
+        // 1/n is 2^k at the powers of two, and between 2^k and 2^(k+1)
+        // otherwise; no normalization has a unit of 1.
+        assert_eq!(unit_of_normalization(1.0), (0, 1.0));
+        assert_eq!(unit_of_normalization(0.25), (2, 1.0));
+        assert_eq!(unit_of_normalization(1.0 / 3.0), (1, 2.0 / 3.0));
+        assert_eq!(
+            unit_of_normalization(2f64.powi(-600) / 3.0),
+            (601, 2.0 / 3.0)
+        );
     }
 
     #[test]

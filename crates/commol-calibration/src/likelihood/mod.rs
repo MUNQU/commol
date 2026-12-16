@@ -192,18 +192,30 @@ pub struct Term {
 /// The derivatives of one observation's term of the objective with respect
 /// to its arguments: the mean `μₜ` of each of its parts first, then the
 /// noise arguments of its observation model. An observation of one part,
-/// and every observation of a loss, has its mean only.
+/// and every observation of a loss, has its mean only. The derivatives are
+/// in a unit of each argument ([`Self::units`]); those of a term whose noise
+/// arguments are all numbers are 0 at its noise arguments, which no
+/// parameter moves.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TermDerivatives {
     /// The number of parts, whose means are the first arguments.
     pub parts: usize,
     /// The parameter each noise argument reads, `None` for a number.
     pub parameters: Vec<Option<usize>>,
+    /// The unit of each argument, as the exponent `k` of the power of two
+    /// `q = 2^k` ([`Noise::sum_units`]; for a loss, the unit of the scale of
+    /// its series; the exponent 0, a unit of 1, for an observation of weight
+    /// 0 of observation models): the argument `x` is
+    /// read as `x / q`, so a derivative is `q` times the one over `x`, and a
+    /// second derivative `q_a q_b` times. A row of the Jacobian of an
+    /// argument is `1/q` times the one of `x`.
+    pub units: Vec<i32>,
     /// The first derivatives of the term over `(μ₁, …, μ_K, noise
-    /// arguments…)`: its score, whose outer products the sandwich sums.
+    /// arguments…)`, in [`Self::units`]: its score, whose outer products the
+    /// sandwich sums.
     pub gradient: Vec<f64>,
     /// The expected second derivatives of the term, row-major over
-    /// `(μ₁, …, μ_K, noise arguments…)`.
+    /// `(μ₁, …, μ_K, noise arguments…)`, in [`Self::units`].
     pub curvature: Vec<f64>,
 }
 
@@ -481,7 +493,7 @@ impl Likelihood {
     }
 
     /// The parameter each noise argument of the model of `term` reads, in
-    /// the order of [`Noise::information`] after the mean: the index of a
+    /// the order of [`Noise::scaled_information`] after the mean: the index of a
     /// noise parameter, or `None` for a number.
     pub fn argument_parameters(&self, term: Term) -> Vec<Option<usize>> {
         let of = |slot: Slot| match slot {
@@ -499,10 +511,14 @@ impl Likelihood {
 
     /// The derivatives of each observation's term of `−log L` at the
     /// parameter `values` and the means of the parts `parts`, observation
-    /// after observation: its gradient `−wᵢ s(yᵢ)` ([`Noise::sum_scores`])
-    /// and its expected curvature `wᵢ` times the Fisher information of its
-    /// model ([`Noise::sum_information`]), with the parameters its noise
-    /// arguments read.
+    /// after observation: its gradient `−wᵢ s(yᵢ)`
+    /// ([`Noise::scaled_sum_scores`]) and its expected curvature `wᵢ` times
+    /// the Fisher information of its model
+    /// ([`Noise::scaled_sum_information`]), in the units of its model
+    /// ([`Noise::sum_units`]; 1 for an observation of weight 0), with the
+    /// parameters its noise arguments read. A term whose noise arguments
+    /// are all numbers reads the derivatives of its means only: the
+    /// information of the `φ` of a negative binomial sums over its counts.
     ///
     /// # Errors
     ///
@@ -533,6 +549,7 @@ impl Likelihood {
                     return Ok(TermDerivatives {
                         parts: term.parts,
                         parameters,
+                        units: vec![0; size],
                         gradient: vec![0.0; size],
                         curvature: vec![0.0; size * size],
                     });
@@ -541,8 +558,9 @@ impl Likelihood {
                     return Err(TermError::MeanOutside(index));
                 }
                 let failed = |error: UnendedSum| TermError::Failed(self.unended(index, error));
+                let noise_arguments = parameters.iter().any(Option::is_some);
                 let gradient: Vec<f64> = noise
-                    .sum_scores(y, means)
+                    .scaled_sum_scores(y, means, noise_arguments)
                     .map_err(failed)?
                     .into_iter()
                     .map(|score| -weight * score)
@@ -559,9 +577,10 @@ impl Likelihood {
                 Ok(TermDerivatives {
                     parts: term.parts,
                     parameters,
+                    units: noise.sum_units(means),
                     gradient,
                     curvature: noise
-                        .sum_information(means)
+                        .scaled_sum_information(means, noise_arguments)
                         .map_err(failed)?
                         .into_iter()
                         .map(|entry| weight * entry)

@@ -21,9 +21,10 @@
 //! alone, so every function here gives what [`Noise`] gives for one part.
 //!
 //! The scores and the information are over `(μ₁, …, μ_K, noise arguments…)`:
-//! the derivatives of the density each reading uses. A reading through a
-//! model of `M` chains the scores and the information of that model with the
-//! derivatives of its arguments over the parts.
+//! the derivatives of the density each reading uses, in the units of
+//! [`Noise::sum_units`]. A reading through a model of `M` chains the scores
+//! and the information of that model with the derivatives of its arguments
+//! over the parts, which are the same in those units.
 
 use serde::{Deserialize, Serialize};
 
@@ -88,16 +89,51 @@ const TILT_DEVIATIONS: f64 = 10.0;
 /// derivatives of its arguments over the parts, or by the exact recursion of
 /// a negative binomial of overdispersion `φ`.
 enum Reading {
-    /// The model of the total at its mean, and the Jacobian of its
-    /// arguments `(M, noise arguments…)` over `(μ₁, …, μ_K, noise
-    /// arguments…)`, row-major.
+    /// The model of the total at its mean, the Jacobian of its arguments
+    /// `(M, noise arguments…)` over `(μ₁, …, μ_K, noise arguments…)`,
+    /// row-major, and the units of the arguments of the parts
+    /// ([`Reading::total`]).
     Total {
         noise: Noise,
         mean: f64,
         jacobian: Vec<f64>,
+        units: Vec<i32>,
     },
     /// The recursion of a negative binomial.
     Exact { overdispersion: f64 },
+}
+
+impl Reading {
+    /// The reading through the model `noise` of the total at its mean
+    /// `mean`, with `jacobian` the Jacobian of its arguments over those of
+    /// the parts. Each argument of the parts takes the unit
+    /// ([`Noise::units`]) of the argument of the total that it moves: each
+    /// mean that of `M`, each noise argument its own. Every derivative of
+    /// the Jacobian is between two arguments of one unit, so it is the same
+    /// in those units, `J_rc · q_c / q_r = J_rc`.
+    fn total(noise: Noise, mean: f64, jacobian: Vec<f64>) -> Self {
+        let total_units = noise.units(mean);
+        let rows = total_units.len();
+        let columns = jacobian.len() / rows;
+        let parts = columns + 1 - rows;
+        let units: Vec<i32> = std::iter::repeat_n(total_units[0], parts)
+            .chain(total_units[1..].iter().copied())
+            .collect();
+        debug_assert!(
+            jacobian
+                .iter()
+                .enumerate()
+                .all(|(index, &entry)| entry == 0.0
+                    || units[index % columns] == total_units[index / columns]),
+            "a derivative of the reading of a sum is between two arguments of different units"
+        );
+        Self::Total {
+            noise,
+            mean,
+            jacobian,
+            units,
+        }
+    }
 }
 
 impl Noise {
@@ -159,8 +195,30 @@ impl Noise {
         }
     }
 
+    /// The unit of each argument `(μ₁, …, μ_K, noise arguments…)` of
+    /// [`Self::scaled_sum_scores`] and [`Self::scaled_sum_information`], as
+    /// the exponent of a power of two ([`Noise::units`]): those of the model
+    /// of the total, each mean in the unit of `M`, or 1 for [`Sum::Exact`].
+    /// One part has the units of [`Noise::units`].
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::sum_log_density`].
+    pub fn sum_units(&self, parts: &[f64]) -> Vec<i32> {
+        if let [mean] = parts {
+            return self.units(*mean);
+        }
+        match self.reading(parts) {
+            Reading::Total { units, .. } => units,
+            Reading::Exact { .. } => vec![0; parts.len() + 1],
+        }
+    }
+
     /// The derivatives of the log density of the sum `y` over
-    /// `(μ₁, …, μ_K, noise arguments…)`.
+    /// `(μ₁, …, μ_K, noise arguments…)`, in the units of
+    /// [`Self::sum_units`]. Without `noise_arguments` those of the noise
+    /// arguments are 0 ([`Noise::scaled_scores`]); the model of the total
+    /// still reads its own, whose arguments can move with the means.
     ///
     /// # Errors
     ///
@@ -169,19 +227,25 @@ impl Noise {
     /// # Panics
     ///
     /// As [`Self::sum_log_density`].
-    pub fn sum_scores(&self, y: f64, parts: &[f64]) -> Result<Vec<f64>, UnendedSum> {
+    pub fn scaled_sum_scores(
+        &self,
+        y: f64,
+        parts: &[f64],
+        noise_arguments: bool,
+    ) -> Result<Vec<f64>, UnendedSum> {
         if let [mean] = parts {
-            return Ok(self.scores(y, *mean));
+            return Ok(self.scaled_scores(y, *mean, noise_arguments));
         }
-        match self.reading(parts) {
+        let mut scores = match self.reading(parts) {
             Reading::Total {
                 noise,
                 mean,
                 jacobian,
+                ..
             } => {
-                let scores = noise.scores(y, mean);
+                let scores = noise.scaled_scores(y, mean, true);
                 let columns = jacobian.len() / scores.len();
-                Ok((0..columns)
+                (0..columns)
                     .map(|c| {
                         scores
                             .iter()
@@ -189,7 +253,7 @@ impl Noise {
                             .map(|(r, score)| jacobian[r * columns + c] * score)
                             .sum()
                     })
-                    .collect())
+                    .collect()
             }
             Reading::Exact { overdispersion } => {
                 let last = count(y);
@@ -199,16 +263,23 @@ impl Noise {
                 for n in 0..last {
                     recursion.accumulate(n, &mut accumulated);
                 }
-                Ok(recursion.scores(last, &accumulated))
+                recursion.scores(last, &accumulated)
             }
+        };
+        if !noise_arguments {
+            scores[parts.len()..].fill(0.0);
         }
+        Ok(scores)
     }
 
     /// The expected Fisher information of the sum over
-    /// `(μ₁, …, μ_K, noise arguments…)`, row-major: that of the model of the
-    /// total chained with the derivatives of its arguments, or for
+    /// `(μ₁, …, μ_K, noise arguments…)`, row-major, in the units of
+    /// [`Self::sum_units`]: that of the model of the total chained with the
+    /// derivatives of its arguments, or for
     /// [`Sum::Exact`] `Σ_y p(y) s(y) s(y)ᵀ`, summed over the counts from 0
-    /// until the terms above the mean are negligible.
+    /// until the terms above the mean are negligible. Without
+    /// `noise_arguments` the entries of the noise arguments are 0, as in
+    /// [`Self::scaled_sum_scores`].
     ///
     /// # Errors
     ///
@@ -218,17 +289,22 @@ impl Noise {
     /// # Panics
     ///
     /// As [`Self::sum_log_density`].
-    pub fn sum_information(&self, parts: &[f64]) -> Result<Vec<f64>, UnendedSum> {
+    pub fn scaled_sum_information(
+        &self,
+        parts: &[f64],
+        noise_arguments: bool,
+    ) -> Result<Vec<f64>, UnendedSum> {
         if let [mean] = parts {
-            return Ok(self.information(*mean));
+            return Ok(self.scaled_information(*mean, noise_arguments));
         }
-        match self.reading(parts) {
+        let mut information = match self.reading(parts) {
             Reading::Total {
                 noise,
                 mean,
                 jacobian,
+                ..
             } => {
-                let information = noise.information(mean);
+                let information = noise.scaled_information(mean, true);
                 let rows = information.len().isqrt();
                 let columns = jacobian.len() / rows;
                 let a = |r: usize, c: usize| jacobian[r * columns + c];
@@ -241,10 +317,19 @@ impl Noise {
                             .sum();
                     }
                 }
-                Ok(chained)
+                chained
             }
-            Reading::Exact { overdispersion } => exact_information(parts, overdispersion),
+            Reading::Exact { overdispersion } => exact_information(parts, overdispersion)?,
+        };
+        if !noise_arguments {
+            let columns = information.len().isqrt();
+            for (index, entry) in information.iter_mut().enumerate() {
+                if index / columns >= parts.len() || index % columns >= parts.len() {
+                    *entry = 0.0;
+                }
+            }
         }
+        Ok(information)
     }
 
     /// How this model reads the sum of `parts`, more than one.
@@ -253,21 +338,16 @@ impl Noise {
         let mean: f64 = parts.iter().sum();
         let ones = || std::iter::repeat_n(1.0, k);
         match *self {
-            Self::Poisson => Reading::Total {
-                noise: Self::Poisson,
-                mean,
-                jacobian: ones().collect(),
-            },
+            Self::Poisson => {
+                let jacobian: Vec<f64> = ones().collect();
+                Reading::total(Self::Poisson, mean, jacobian)
+            }
             Self::Normal { sd } => {
                 // N(M, K sd²) is the normal of the sd √K sd.
                 let root = (k as f64).sqrt();
                 let mut jacobian: Vec<f64> = ones().chain([0.0]).collect();
                 jacobian.extend(std::iter::repeat_n(0.0, k).chain([root]));
-                Reading::Total {
-                    noise: Self::Normal { sd: root * sd },
-                    mean,
-                    jacobian,
-                }
+                Reading::total(Self::Normal { sd: root * sd }, mean, jacobian)
             }
             Self::NegativeBinomial {
                 overdispersion,
@@ -294,14 +374,11 @@ impl Noise {
                 let mut jacobian: Vec<f64> = ones().chain([0.0]).collect();
                 jacobian.extend(slopes.iter().map(|slope| overdispersion * slope));
                 jacobian.push(share);
-                Reading::Total {
-                    noise: Self::NegativeBinomial {
-                        overdispersion: overdispersion * share,
-                        sum: None,
-                    },
-                    mean,
-                    jacobian,
-                }
+                let noise = Self::NegativeBinomial {
+                    overdispersion: overdispersion * share,
+                    sum: None,
+                };
+                Reading::total(noise, mean, jacobian)
             }
             // coverage: invariant, the likelihood refuses the parts of these models
             _ => unreachable!("the likelihood refuses a sum of parts of a {self:?} model"),

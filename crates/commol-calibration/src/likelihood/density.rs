@@ -270,10 +270,65 @@ impl Noise {
         }
     }
 
+    /// The unit of each argument `(μ, noise arguments…)` of
+    /// [`Self::scaled_scores`] and [`Self::scaled_information`] at the mean
+    /// `mean`, as the exponent `k` of the power of two `q = 2^k`: the
+    /// argument `x` is read as `x / q`, so its score is `q` times the
+    /// derivative over `x`, and the information of two arguments `q_a q_b`
+    /// times theirs.
+    ///
+    /// | Model | `μ` | Noise arguments |
+    /// |---|---|---|
+    /// | `Normal` | `σ` | `σ` |
+    /// | `LogNormal` | `μσ` | `σ` |
+    /// | `StudentT` | `s` | `ν`: 1; `s`: `s` |
+    /// | count models | 1 | 1 |
+    ///
+    /// Each unit is the power of two at or below its scale, whose exponent
+    /// is read from those of its factors, so a scale above the largest
+    /// number or below the smallest has one. In it the information of the
+    /// scale `s` reads `(q/s)²` times a number, with `q/s` in `(½, 1]`, so it
+    /// neither overflows nor underflows where `1/s²` does: multiplying the
+    /// value, the mean and the scale of an observation by one number moves
+    /// its units and leaves its scores and its information, and what they
+    /// add to a curvature, unchanged. The one exception is the information
+    /// `q_σ² (1 + 2/σ²)` of the `σ` of a log-normal of a `Mean` center,
+    /// infinite from `σ = 2⁵¹²`, where its location `log μ − σ²/2` already
+    /// is. A count model has no scale.
+    pub fn units(&self, mean: f64) -> Vec<i32> {
+        self.unit_ratios(mean)
+            .into_iter()
+            .map(|(unit, _)| unit)
+            .collect()
+    }
+
+    /// The unit of each argument ([`Self::units`]) and its ratio `q/s` to
+    /// the scale `s` the argument is read in ([`unit_of`]): `(0, 1)` for an
+    /// argument with no scale. The one place that says which scale each
+    /// argument has.
+    fn unit_ratios(&self, mean: f64) -> Vec<(i32, f64)> {
+        match *self {
+            Self::Normal { sd } => vec![unit_of(&[sd]); 2],
+            Self::LogNormal { sigma, .. } => vec![unit_of(&[mean, sigma]), unit_of(&[sigma])],
+            Self::StudentT { scale, .. } => {
+                let unit = unit_of(&[scale]);
+                vec![unit, unit_of(&[]), unit]
+            }
+            Self::Poisson | Self::Binomial { .. } => vec![unit_of(&[])],
+            Self::NegativeBinomial { .. } => vec![unit_of(&[]); 2],
+        }
+    }
+
     /// The expected Fisher information of one observation at the mean
     /// `mean` with respect to its arguments `(μ, noise arguments…)`, the
     /// noise arguments in the order of the model's fields, row-major: `E[s sᵀ]`, with `s` the
-    /// derivatives of `log p(y | μ, …)`.
+    /// derivatives of `log p(y | μ, …)`. It is in the units of
+    /// [`Self::units`]: the table gives it with units of 1, and the entry of
+    /// the arguments `a` and `b` is `q_a q_b` times it, computed in those
+    /// units. Without `noise_arguments` every entry but that of `μ` is 0, and
+    /// that of the `φ` of a negative binomial, a sum over its counts, is not
+    /// computed: a term whose noise arguments are all numbers reads its mean
+    /// only.
     ///
     /// | Model | `μ` | Noise arguments |
     /// |---|---|---|
@@ -288,28 +343,40 @@ impl Noise {
     /// log-normal of a `Mean` center, whose location `log μ − σ²/2` reads
     /// `σ`. A mean on the edge of the means of a count model gives an
     /// infinite information.
-    pub fn information(&self, mean: f64) -> Vec<f64> {
-        match *self {
-            Self::Normal { sd } => vec![1.0 / (sd * sd), 0.0, 0.0, 2.0 / (sd * sd)],
-            Self::LogNormal { sigma, center } => {
-                let variance = sigma * sigma;
-                let mean_mean = 1.0 / (mean * mean * variance);
+    pub fn scaled_information(&self, mean: f64, noise_arguments: bool) -> Vec<f64> {
+        let ratios = self.unit_ratios(mean);
+        let information = match *self {
+            Self::Normal { .. } => {
+                // q/σ, with q the unit of μ and of σ.
+                let square = ratios[0].1 * ratios[0].1;
+                vec![square, 0.0, 0.0, 2.0 * square]
+            }
+            Self::LogNormal { center, .. } => {
+                // q_μ/(μσ) and q_σ/σ.
+                let (_, mean_ratio) = ratios[0];
+                let (sigma_unit, sigma_ratio) = ratios[1];
+                let mean_mean = mean_ratio * mean_ratio;
+                let sigma_sigma = 2.0 * sigma_ratio * sigma_ratio;
                 match center {
-                    Center::Median => vec![mean_mean, 0.0, 0.0, 2.0 / variance],
+                    Center::Median => vec![mean_mean, 0.0, 0.0, sigma_sigma],
                     Center::Mean => {
-                        let cross = -1.0 / (mean * sigma);
-                        vec![mean_mean, cross, cross, 1.0 + 2.0 / variance]
+                        // `−q_μ q_σ/(μσ)` and `q_σ² (1 + 2/σ²)`.
+                        let cross = -libm::ldexp(mean_ratio, sigma_unit);
+                        let square = libm::ldexp(1.0, 2 * sigma_unit);
+                        vec![mean_mean, cross, cross, square + sigma_sigma]
                     }
                 }
             }
-            Self::StudentT { df, scale } => {
+            Self::StudentT { df, .. } => {
                 let nu = df;
-                let s2 = scale * scale;
-                let mean_mean = (nu + 1.0) / ((nu + 3.0) * s2);
+                // q/s, with q the unit of μ and of s.
+                let (_, ratio) = ratios[0];
+                let square = ratio * ratio;
+                let mean_mean = (nu + 1.0) / (nu + 3.0) * square;
                 let df_df = 0.25 * (trigamma(0.5 * nu) - trigamma(0.5 * (nu + 1.0)))
                     - (nu + 5.0) / (2.0 * nu * (nu + 1.0) * (nu + 3.0));
-                let df_scale = -2.0 / ((nu + 1.0) * (nu + 3.0) * scale);
-                let scale_scale = 2.0 * nu / ((nu + 3.0) * s2);
+                let df_scale = -2.0 / ((nu + 1.0) * (nu + 3.0)) * ratio;
+                let scale_scale = 2.0 * nu / (nu + 3.0) * square;
                 vec![
                     mean_mean,
                     0.0,
@@ -323,11 +390,16 @@ impl Noise {
                 ]
             }
             Self::Poisson => vec![1.0 / mean],
+            // The information of φ sums over the counts up to past the mean.
             Self::NegativeBinomial { overdispersion, .. } => vec![
                 1.0 / (mean + overdispersion * mean * mean),
                 0.0,
                 0.0,
-                dispersion_information(mean, overdispersion),
+                if noise_arguments {
+                    dispersion_information(mean, overdispersion)
+                } else {
+                    0.0
+                },
             ],
             Self::Binomial { trials } => {
                 let n = trials as f64;
@@ -337,23 +409,38 @@ impl Noise {
                 let p = mean / n;
                 vec![1.0 / (n * p * (1.0 - p))]
             }
+        };
+        if noise_arguments {
+            return information;
         }
+        let size = ratios.len();
+        let mut of_mean = vec![0.0; size * size];
+        of_mean[0] = information[0];
+        of_mean
     }
 
     /// The derivatives of `log p(y | μ, …)` at the mean `mean` with respect
-    /// to the arguments `(μ, noise arguments…)` of [`Self::information`]:
-    /// the scores of one observation, whose variance is
-    /// [`Self::information`].
+    /// to the arguments `(μ, noise arguments…)` of
+    /// [`Self::scaled_information`], in its units ([`Self::units`]): the
+    /// scores of one observation, whose variance is
+    /// [`Self::scaled_information`]. With a scale, each is read from the
+    /// standardized value `z` and the ratio of the unit to its scale, so it
+    /// is a number wherever `z²` is. Without `noise_arguments` every score
+    /// but that of `μ` is 0, and that of the `φ` of a negative binomial is
+    /// not computed.
     ///
     /// A count at an end of the means of its model is its limit there:
     /// `−1` for a count of 0 at a mean of 0 of a Poisson, a negative
     /// binomial (whose `φ` score is 0 there) or a binomial, and `1` for a
     /// binomial count of `n` at a mean of `n`.
-    pub fn scores(&self, y: f64, mean: f64) -> Vec<f64> {
-        match *self {
+    pub fn scaled_scores(&self, y: f64, mean: f64, noise_arguments: bool) -> Vec<f64> {
+        let ratios = self.unit_ratios(mean);
+        let mut scores = match *self {
             Self::Normal { sd } => {
+                // `z/σ` and `(z² − 1)/σ` times the unit q of μ and of σ.
+                let (_, ratio) = ratios[0];
                 let z = (y - mean) / sd;
-                vec![z / sd, (z * z - 1.0) / sd]
+                vec![z * ratio, (z * z - 1.0) * ratio]
             }
             Self::LogNormal { sigma, center } => {
                 let z = (libm::log(y) - log_location(mean, sigma, center)) / sigma;
@@ -362,21 +449,26 @@ impl Noise {
                     Center::Mean => -sigma,
                     Center::Median => 0.0,
                 };
+                // `z/(μσ)` times q_μ, and `(z² − 1 + z·slope)/σ` times q_σ.
+                let (_, mean_ratio) = ratios[0];
+                let (_, sigma_ratio) = ratios[1];
                 vec![
-                    z / (sigma * mean),
-                    (z * z - 1.0) / sigma + z * location_slope / sigma,
+                    z * mean_ratio,
+                    (z * z - 1.0 + z * location_slope) * sigma_ratio,
                 ]
             }
             Self::StudentT { df, scale } => {
-                let d = y - mean;
-                let z2 = d * d / (scale * scale);
+                // The scores of μ and s times their unit q.
+                let (_, ratio) = ratios[0];
+                let z = (y - mean) / scale;
+                let z2 = z * z;
                 vec![
-                    (df + 1.0) * d / (df * scale * scale + d * d),
+                    (df + 1.0) * z / (df + z2) * ratio,
                     0.5 * (digamma(0.5 * (df + 1.0)) - digamma(0.5 * df))
                         - 0.5 / df
                         - 0.5 * libm::log1p(z2 / df)
                         + (df + 1.0) * z2 / (2.0 * df * (df + z2)),
-                    -1.0 / scale + (df + 1.0) * z2 / (scale * (df + z2)),
+                    (-1.0 + (df + 1.0) * z2 / (df + z2)) * ratio,
                 ]
             }
             // At a count of 0 the score of the mean drops its `0/μ`, so it is
@@ -390,10 +482,13 @@ impl Noise {
                 } else {
                     (y - mean) / (mean * (1.0 + phi * mean))
                 };
-                vec![
-                    mean_score,
-                    dispersion_score(y, mean, phi, dispersion_first_terms(y, phi)),
-                ]
+                // The score of φ sums over the counts up to `y`.
+                let dispersion = if noise_arguments {
+                    dispersion_score(y, mean, phi, dispersion_first_terms(y, phi))
+                } else {
+                    0.0
+                };
+                vec![mean_score, dispersion]
             }
             Self::Binomial { trials } => {
                 let n = trials as f64;
@@ -411,7 +506,11 @@ impl Noise {
                 }
                 vec![(y - mean) * n / (mean * (n - mean))]
             }
+        };
+        if !noise_arguments {
+            scores[1..].fill(0.0);
         }
+        scores
     }
 
     /// The log density of `y` at a mean far from it: `distance` above `y`,
@@ -469,6 +568,23 @@ fn poisson_tails(y: f64, mean: f64) -> Tails {
         at: gamma_factor(y + 1.0, mean) / mean,
         above: gamma_p(y + 1.0, mean),
     }
+}
+
+/// The unit of a scale that is the product of `factors`, each above 0: the
+/// exponent `k` of the power of two `q = 2^k` at or below the product, and
+/// `q` over the product, in `(½, 1]`. The exponent of the product is the sum
+/// of those of its factors, so the product can be above the largest number
+/// or below the smallest. No factor is the scale 1: `(0, 1)`.
+fn unit_of(factors: &[f64]) -> (i32, f64) {
+    // The product is `fraction · 2^exponent`, with `fraction` in `[½, 1)`.
+    let (fraction, exponent) = factors
+        .iter()
+        .fold((0.5, 1), |(fraction, exponent), &factor| {
+            let (part, part_exponent) = libm::frexp(factor);
+            let (fraction, rest) = libm::frexp(fraction * part);
+            (fraction, exponent + part_exponent + rest)
+        });
+    (exponent - 1, 0.5 / fraction)
 }
 
 /// The location of `log Y` of a log-normal model whose `center` is `mean`.
@@ -596,8 +712,8 @@ mod tests {
     #[test]
     fn no_trials_and_no_mean_carry_no_information() {
         let binomial = Noise::Binomial { trials: 0 };
-        assert_eq!(binomial.information(0.0), vec![0.0]);
-        assert_eq!(binomial.scores(0.0, 0.0), vec![0.0]);
+        assert_eq!(binomial.scaled_information(0.0, true), vec![0.0]);
+        assert_eq!(binomial.scaled_scores(0.0, 0.0, true), vec![0.0]);
         assert_eq!(dispersion_information(0.0, 0.5), 0.0);
     }
 
@@ -642,7 +758,7 @@ mod tests {
     /// The slope of `log p(y | μ)` from the end `end` of the means a step
     /// `step` inside them, against the score of the mean there.
     fn assert_end_score(noise: Noise, y: f64, end: f64, step: f64) {
-        let score = noise.scores(y, end)[0];
+        let score = noise.scaled_scores(y, end, true)[0];
         let slope = (noise.log_density(y, end + step) - noise.log_density(y, end)) / step;
         assert!(score.is_finite(), "{noise:?}: {score}");
         assert!((score - slope).abs() < 1e-5, "{noise:?}: {score} {slope}");
@@ -650,10 +766,10 @@ mod tests {
 
     #[test]
     fn the_poisson_score_of_a_count_of_zero_at_a_mean_of_zero_is_its_limit() {
-        assert_eq!(Noise::Poisson.scores(0.0, 0.0), vec![-1.0]);
+        assert_eq!(Noise::Poisson.scaled_scores(0.0, 0.0, true), vec![-1.0]);
         assert_end_score(Noise::Poisson, 0.0, 0.0, 1e-6);
         // Inside the means, a count of 0 reads the same score.
-        assert_eq!(Noise::Poisson.scores(0.0, 2.5), vec![-1.0]);
+        assert_eq!(Noise::Poisson.scaled_scores(0.0, 2.5, true), vec![-1.0]);
     }
 
     #[test]
@@ -662,26 +778,31 @@ mod tests {
             overdispersion: 0.7,
             sum: None,
         };
-        assert_eq!(noise.scores(0.0, 0.0), vec![-1.0, 0.0]);
+        assert_eq!(noise.scaled_scores(0.0, 0.0, true), vec![-1.0, 0.0]);
         assert_end_score(noise, 0.0, 0.0, 1e-6);
         // Inside the means, `(0 − μ)/(μ(1 + φμ))`.
         let mean = 2.5;
         let general = -mean / (mean * (1.0 + 0.7 * mean));
-        assert!((noise.scores(0.0, mean)[0] - general).abs() < 1e-15);
+        assert!((noise.scaled_scores(0.0, mean, true)[0] - general).abs() < 1e-15);
     }
 
     #[test]
     fn the_binomial_scores_at_the_ends_of_its_trials_are_their_limits() {
         let noise = Noise::Binomial { trials: 4 };
-        assert_eq!(noise.scores(0.0, 0.0), vec![-1.0]);
-        assert_eq!(noise.scores(4.0, 4.0), vec![1.0]);
+        assert_eq!(noise.scaled_scores(0.0, 0.0, true), vec![-1.0]);
+        assert_eq!(noise.scaled_scores(4.0, 4.0, true), vec![1.0]);
         assert_end_score(noise, 0.0, 0.0, 1e-6);
         assert_end_score(noise, 4.0, 4.0, -1e-6);
         // Inside the trials, the ends of the counts read the general score.
         let mean = 1.5;
-        assert!((noise.scores(0.0, mean)[0] - (-mean * 4.0 / (mean * (4.0 - mean)))).abs() < 1e-15);
         assert!(
-            (noise.scores(4.0, mean)[0] - ((4.0 - mean) * 4.0 / (mean * (4.0 - mean)))).abs()
+            (noise.scaled_scores(0.0, mean, true)[0] - (-mean * 4.0 / (mean * (4.0 - mean)))).abs()
+                < 1e-15
+        );
+        assert!(
+            (noise.scaled_scores(4.0, mean, true)[0]
+                - ((4.0 - mean) * 4.0 / (mean * (4.0 - mean))))
+                .abs()
                 < 1e-15
         );
     }

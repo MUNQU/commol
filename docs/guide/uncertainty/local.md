@@ -89,7 +89,7 @@ loss. The setting `curvature` of each method chooses it:
 | `"gauss_newton"` (default) | The expected curvature: `Jᵀ W J`, with `J` the derivatives of the predictions and `W` the Fisher information of each observation, plus the information of each noise parameter | `4p + 1` (finite differences) | The model fits and the noise model is right or close |
 | `"hessian"` | The observed curvature: central differences of the objective | `4p² + 1` | The residuals are large, the mean is wrong, or the fit sits on a constraint |
 
-The Fisher information of each observation model (`Noise::information` in
+The Fisher information of each observation model (`Noise::scaled_information` in
 `crates/commol-calibration/src/likelihood/density.rs`):
 
 | Model | Mean `μ` | Noise arguments |
@@ -100,6 +100,17 @@ The Fisher information of each observation model (`Noise::information` in
 | `PoissonObservations` | `1/μ` | |
 | `NegativeBinomialObservations` | `1/(μ + φμ²)` | `overdispersion`: the variance of its score, summed over the counts |
 | `BinomialObservations` | `1/(n p (1 − p))`, `p = μ/n` | |
+
+The information of a model with a scale is computed in a unit of each
+argument, the power of two at its scale (`sd`, `scale`, `μ · sigma` for the
+mean of a log-normal, `sigma`), so it stays a number whatever the size of the
+scale: multiplying the value, the `scale` and the `sd` of an observation by
+one number leaves what it adds to the Gauss–Newton curvature unchanged, from
+`1e-300` to `1e300`, and to the Hessian within the rounding of its
+differences. A count model has no scale. With `normalize_observations`, the
+mean of a loss is read in the unit of the scale of its series, so a series of
+any size gives the curvature of a series of size 1. A term whose noise
+arguments are all numbers adds the information of its mean only.
 
 The Hessian steps are `δ^{1/4} · dθ/du` for a parameter with a bound and
 `δ^{1/4} · max(|θ|, 1)` for one without, where `δ` is the accuracy of the

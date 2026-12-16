@@ -176,7 +176,8 @@ scatters, and the fit maximizes their likelihood, so its loss is `−log L`.
     (`crates/commol-calibration/src/discrepancy.rs`) applies them.
 
 With `normalize_observations=True`, each residual is first divided by the RMS
-of the observations of its series (its `label`).
+of the observations of its series (its `label`), whatever their size; a series
+of zeros keeps its residuals.
 
 A run the model does not allow gets a penalty instead of a loss: a run with
 values that are not finite, or a difference step that leaves an amount below
