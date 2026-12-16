@@ -4235,8 +4235,9 @@ overflows, is skipped as infeasible.</p>
 <code>tests/uncertainty/test_delta_band.py::test_a_band_is_finite_where_its_derivatives_are</code>.</p>
 <h2 id="finite-sensitivities-of-any-size-give-finite-results">Finite sensitivities of any size give finite results<a class="headerlink" href="#finite-sensitivities-of-any-size-give-finite-results" title="Permanent link">&para;</a></h2>
 <p>A square of an entry above about <code>10¹⁵⁴</code> overflows. The scale of a series
-(<code>series_rms</code>) reads a sum of squares above the largest number from the norm
-of its values, so its scale stays finite, and other sums keep their bits. The
+(<code>series_rms</code>) reads its squares in the unit of its largest value
+(<a href="../calibration/#one-meaning-of-an-observation-weight">Calibration</a>), so it is
+finite, and sums in the range of the squares keep their bits. The
 scaled sensitivities are <code>J · (θ̃/s)</code>: the quotient first, so that neither a
 product nor a quotient leaves the range when the result does not. The norms
 of the structural rank (of the errors, its threshold) and of the collinearity

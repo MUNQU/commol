@@ -4307,18 +4307,24 @@
 <p><a href="../../design-decisions/">Back to Design decisions</a></p>
 <p>What weights, bounds and constraints mean in a calibration, which values an engine lets a method set or vary, and how its work runs in parallel. How an observation reads a run is on <a href="../observations/">Observations</a>; how the optimizers search is on <a href="../optimizers/">Optimizers</a>.</p>
 <h2 id="one-meaning-of-an-observation-weight">One meaning of an observation weight<a class="headerlink" href="#one-meaning-of-an-observation-weight" title="Permanent link">&para;</a></h2>
-<p><code>LossConfig::term</code> and <code>LossConfig::finish</code> in
-<code>crates/commol-calibration/src/types.rs</code> compute every loss: <code>sse</code> is
-<code>Σ w·r²</code>, <code>rmse</code> is <code>√(Σ w·r² / Σ w)</code>, <code>mae</code> is <code>Σ w·|r| / Σ w</code>. The
-likelihood of observation models (<code>Likelihood::pointwise</code> in
-<code>crates/commol-calibration/src/likelihood/mod.rs</code>) is <code>Σ w·log p</code>: a weight
+<p><code>LossConfig::aggregate</code> in <code>crates/commol-calibration/src/types.rs</code> computes
+every loss: <code>sse</code> is <code>Σ w·r²</code>, <code>rmse</code> is <code>√(Σ w·r² / Σ w)</code>, <code>mae</code> is
+<code>Σ w·|r| / Σ w</code>. The likelihood of observation models (<code>Likelihood::pointwise</code>
+in <code>crates/commol-calibration/src/likelihood/mod.rs</code>) is <code>Σ w·log p</code>: a weight
 is a power of its term, so a weight of 2 counts the observation twice in a
 likelihood as in every loss. The discrepancy (<code>discrepancy.rs</code>) calls them
-for the optimizer and for every method that reads the loss.</p>
+for the optimizer and for every method that reads the loss, and ABC for each
+series. The root mean squared error, and the root mean square of a series
+that <code>normalize_observations</code> divides its residuals by (<code>series_rms</code>), read
+their squares in the unit of the largest value of a weight other than 0
+(<code>Squares</code>), a power of two: in the range of the squares they are the plain
+formulas, bit for bit, and beyond it a number. A series has its own scale
+whatever its unit; one whose root mean square is 0 or subnormal has 1.</p>
 <p><strong>Rule:</strong> never write a loss formula or a log density of an observation
 elsewhere.</p>
 <p><strong>Guards:</strong> <code>commol-calibration/src/types.rs</code> <code>loss_tests</code>; <code>discrepancy::tests</code>;
-<code>crates/commol-calibration/tests/test_likelihood.rs::a_weight_of_two_is_the_observation_twice</code>.</p>
+<code>crates/commol-calibration/tests/test_likelihood.rs::a_weight_of_two_is_the_observation_twice</code>,
+<code>tests/uncertainty/test_observation_scales.py::test_a_normalized_loss_reads_each_series_in_its_own_scale</code>.</p>
 <h2 id="a-problem-has-a-loss-or-observation-models">A problem has a loss or observation models<a class="headerlink" href="#a-problem-has-a-loss-or-observation-models" title="Permanent link">&para;</a></h2>
 <p>A <code>Discrepancy</code> measures predictions by a loss or by the negative
 log-likelihood of one observation model per series label

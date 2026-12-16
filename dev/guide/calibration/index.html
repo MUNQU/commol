@@ -4703,7 +4703,8 @@ and mean absolute error. <code>LossConfig</code> in
 (<code>crates/commol-calibration/src/discrepancy.rs</code>) applies them.</p>
 </div>
 <p>With <code>normalize_observations=True</code>, each residual is first divided by the RMS
-of the observations of its series (its <code>label</code>).</p>
+of the observations of its series (its <code>label</code>), whatever their size; a series
+of zeros keeps its residuals.</p>
 <p>A run the model does not allow gets a penalty instead of a loss: a run with
 values that are not finite, or a difference step that leaves an amount below
 zero (<code>InfeasibleStateError</code>, see

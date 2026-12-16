@@ -4506,7 +4506,7 @@
 </tr>
 <tr>
 <td><code>crates/commol-calibration/src/likelihood/</code></td>
-<td>The observation models: <code>ObservationModel</code> and <code>Argument</code> (<code>likelihood/mod.rs</code>), <code>Likelihood</code> (the model and trials of each observation, the checks of models, noise parameters and observed values, the pointwise log-likelihood), <code>Noise</code> (<code>density.rs</code>: a model with numbers for its noise, its log density, its tails (<code>Tails</code>), the means it allows, its scores and Fisher information), the readings of a sum of parts (<code>sums.rs</code>: <code>Sum</code>, the exact recursion and the moments, their densities, tails, scores and information), <code>TermDerivatives</code> (the gradient and the expected curvature of each observation's term, also of a loss through <code>Discrepancy::term_derivatives</code>).</td>
+<td>The observation models: <code>ObservationModel</code> and <code>Argument</code> (<code>likelihood/mod.rs</code>), <code>Likelihood</code> (the model and trials of each observation, the checks of models, noise parameters and observed values, the pointwise log-likelihood), <code>Noise</code> (<code>density.rs</code>: a model with numbers for its noise, its log density, its tails (<code>Tails</code>), the means it allows, its scores and Fisher information in a unit of each argument), the readings of a sum of parts (<code>sums.rs</code>: <code>Sum</code>, the exact recursion and the moments, their densities, tails, scores and information), <code>TermDerivatives</code> (the gradient and the expected curvature of each observation's term in the units of its arguments, also of a loss through <code>Discrepancy::term_derivatives</code>).</td>
 <td>Draws; running engines.</td>
 </tr>
 <tr>
@@ -4526,7 +4526,7 @@
 </tr>
 <tr>
 <td><code>crates/commol-calibration/src/types.rs</code></td>
-<td><code>LossConfig</code> (every loss, and <code>replicate_loss</code>), <code>ReplicateSummary</code> (its median and quantile by <code>statistics::quantiles</code>), <code>crps</code> and <code>weighted_crps</code>, <code>Replicates</code>, the observation, parameter, constraint and result types.</td>
+<td><code>LossConfig</code> (every loss, and <code>replicate_loss</code>), <code>Squares</code> (the squares of residuals in the unit of the largest), <code>ReplicateSummary</code> (its median and quantile by <code>statistics::quantiles</code>), <code>crps</code> and <code>weighted_crps</code>, <code>Replicates</code>, the observation, parameter, constraint and result types.</td>
 <td>Optimizer setup.</td>
 </tr>
 <tr>
@@ -5220,7 +5220,7 @@ results.</p>
 <tr>
 <td>Change a local approximation (the curvature, Laplace, the sandwich, the Laplace mixture) or PSIS</td>
 <td><code>crates/commol-inference/src/local/</code>; <code>psis.rs</code>, <code>importance.rs</code></td>
-<td><code>crates/commol-calibration/src/likelihood/density.rs</code> (<code>information</code>, <code>scores</code>), <code>discrepancy.rs</code> (<code>term_derivatives</code>), <code>crates/commol-statistics/src/linear_algebra.rs</code> (<code>symmetric_inverse</code>, <code>singular</code>), <code>py-commol/src/local.rs</code>, <code>py-commol/commol/local/methods.py</code>, <code>local/runners.py</code>, <code>docs/guide/uncertainty/local.md</code></td>
+<td><code>crates/commol-calibration/src/likelihood/density.rs</code> (<code>scaled_information</code>, <code>scaled_scores</code>, <code>units</code>), <code>discrepancy.rs</code> (<code>term_derivatives</code>), <code>crates/commol-statistics/src/linear_algebra.rs</code> (<code>symmetric_inverse</code>, <code>singular</code>), <code>py-commol/src/local.rs</code>, <code>py-commol/commol/local/methods.py</code>, <code>local/runners.py</code>, <code>docs/guide/uncertainty/local.md</code></td>
 </tr>
 <tr>
 <td>Change the parameter sample, the predictive, the scenarios, the scores, the dependence analyses or the quantile</td>

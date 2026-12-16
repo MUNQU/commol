@@ -4156,7 +4156,7 @@ of each model's sum, and the tails and the cap of the exact sum of negative
 binomials. What the parts of a window are, and which readers read them, is on
 <a href="../observations/#the-parts-of-a-window-are-observations-of-every-reader">Observations</a>.</p>
 <h2 id="a-model-reads-the-sum-of-the-parts">A model reads the sum of the parts<a class="headerlink" href="#a-model-reads-the-sum-of-the-parts" title="Permanent link">&para;</a></h2>
-<p><code>Noise::sum_log_density</code>, <code>sum_scores</code> and <code>sum_information</code>
+<p><code>Noise::sum_log_density</code>, <code>scaled_sum_scores</code> and <code>scaled_sum_information</code>
 (<code>crates/commol-calibration/src/likelihood/sums.rs</code>) read a term from the
 means of its parts; with one part they are the functions of one mean. A
 Poisson reads <code>Poisson(M)</code> and a normal <code>N(M, K · sd²)</code>, both exact. A
@@ -4301,7 +4301,7 @@ its total, <code>M</code>, <code>φ</code> and the counts, and points to <code>s
 <code>RuntimeError</code> in every method. Seven equal parts need 13 902 counts at
 <code>M = 10⁴, φ = 0.01</code>, 81 971 at <code>φ = 1</code>, 507 453 at <code>φ = 10</code>, 54 257 at
 <code>M = 10³, φ = 10</code>, 237 757 at <code>M = 10⁵, φ = 0.1</code> and 780 366 at <code>φ = 1</code>
-(<code>Noise::sum_information</code>, release, 0.16 s); the tests, at most 237 757.</p>
+(<code>Noise::scaled_sum_information</code>, release, 0.16 s); the tests, at most 237 757.</p>
 <p><strong>Rule:</strong> the exact reading ends within <code>MAX_COUNTS</code> or fails with the reason; it never switches to <code>"moments"</code> (<a href="https://github.com/MUNQU/commol/issues/498#issuecomment-6979416382">D2</a>).</p>
 <table>
 <thead>

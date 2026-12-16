@@ -4397,7 +4397,7 @@ loss. The setting <code>curvature</code> of each method chooses it:</p>
 </tr>
 </tbody>
 </table>
-<p>The Fisher information of each observation model (<code>Noise::information</code> in
+<p>The Fisher information of each observation model (<code>Noise::scaled_information</code> in
 <code>crates/commol-calibration/src/likelihood/density.rs</code>):</p>
 <table>
 <thead>
@@ -4440,6 +4440,16 @@ loss. The setting <code>curvature</code> of each method chooses it:</p>
 </tr>
 </tbody>
 </table>
+<p>The information of a model with a scale is computed in a unit of each
+argument, the power of two at its scale (<code>sd</code>, <code>scale</code>, <code>μ · sigma</code> for the
+mean of a log-normal, <code>sigma</code>), so it stays a number whatever the size of the
+scale: multiplying the value, the <code>scale</code> and the <code>sd</code> of an observation by
+one number leaves what it adds to the Gauss–Newton curvature unchanged, from
+<code>1e-300</code> to <code>1e300</code>, and to the Hessian within the rounding of its
+differences. A count model has no scale. With <code>normalize_observations</code>, the
+mean of a loss is read in the unit of the scale of its series, so a series of
+any size gives the curvature of a series of size 1. A term whose noise
+arguments are all numbers adds the information of its mean only.</p>
 <p>The Hessian steps are <code>δ^{1/4} · dθ/du</code> for a parameter with a bound and
 <code>δ^{1/4} · max(|θ|, 1)</code> for one without, where <code>δ</code> is the accuracy of the
 engine (machine precision, or the <code>rtol</code> of the ODE engine): the step that

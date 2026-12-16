@@ -3314,6 +3314,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#scores-and-information-are-in-a-unit-of-each-argument" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scores and information are in a unit of each argument
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#distribution-functions-live-in-commol-calibration" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4097,6 +4108,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#scores-and-information-are-in-a-unit-of-each-argument" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scores and information are in a unit of each argument
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#distribution-functions-live-in-commol-calibration" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4139,9 +4161,11 @@ and the curvature that reads the scores and the information is on
 gives each observation's gradient and expected curvature over its arguments:
 <code>−2 w n² r</code> and <code>2 w n²</code> for the sum of squares, the same times
 <code>c = 1 / (2 √(W · S))</code> for the root mean squared error (its derivative per
-unit of <code>S</code>), <code>−w</code> times <code>Noise::scores</code> and <code>w</code> times <code>Noise::information</code>
-for an observation model. A term of several parts reads the density of its
-reading (<code>sum_scores</code> and <code>sum_information</code> of <code>likelihood/sums.rs</code>): its
+unit of <code>S</code>), <code>−w</code> times <code>Noise::scaled_scores</code> and <code>w</code> times
+<code>Noise::scaled_information</code> for an observation model, in a unit of each
+argument (<a href="#scores-and-information-are-in-a-unit-of-each-argument">below</a>).
+A term of several parts reads the density of its reading
+(<code>scaled_sum_scores</code> and <code>scaled_sum_information</code> of <code>likelihood/sums.rs</code>): its
 scores over the mean of each part, which the curvature chains with the block
 of the parts, and its expected information; for <code>"exact"</code> both come from the
 recursion and from its derivative in <code>φ</code>, the information summed over the
@@ -4208,6 +4232,122 @@ an overflow next to the edge. No reader of the terms sums a NaN.</p>
 <code>crates/commol-inference/tests/test_local.rs::the_gradient_of_a_sum_is_that_of_its_density</code>,
 <code>crates/commol-inference/tests/test_local.rs::the_information_of_a_sum_is_that_of_its_density</code>,
 <code>tests/uncertainty/test_information_matching.py::TestInformationMatching::test_a_correct_model_with_sums_gives_one</code>.</p>
+<h2 id="scores-and-information-are-in-a-unit-of-each-argument">Scores and information are in a unit of each argument<a class="headerlink" href="#scores-and-information-are-in-a-unit-of-each-argument" title="Permanent link">&para;</a></h2>
+<p><code>Noise::units</code> (<code>likelihood/density.rs</code>) gives each argument of a model a
+unit, a power of two <code>q = 2^k</code> kept as its exponent, and
+<code>Noise::scaled_scores</code> and <code>Noise::scaled_information</code> are in those units: <code>q</code>
+times a score, <code>q_a q_b</code> times an information, as <code>scaled</code> names the values in
+units of the curvature. <code>unit_ratios</code> is the one place that says which scale
+each argument has, and takes the power of two at or below it (<code>unit_of</code>, which
+reads the exponent of a product from those of its factors): <code>σ</code> for both
+arguments of a normal, <code>s</code> for the mean and the scale of a Student t (its <code>ν</code>
+has 1), <code>μσ</code> for the mean of a log-normal and <code>σ</code> for its <code>sigma</code>. A count
+model has units of 1: a count has no scale, and its information leaves the
+range of a number only where no count is fitted, for a negative binomial of a
+mean above about <code>1.3e154/√φ</code>, or at a subnormal mean, next to the edge where
+it is infinite. In its units the information of a scale <code>s</code> is a number times
+<code>(q/s)²</code>, with <code>q/s</code> in <code>(½, 1]</code>, and a score reads the standardized value <code>z</code>
+times <code>q/s</code>; the information <code>q_σ² (1 + 2/σ²)</code> of the <code>sigma</code> of a log-normal
+of a <code>Mean</code> center is infinite from <code>σ = 2⁵¹²</code>, where its location
+<code>log μ − σ²/2</code> already is. Multiplying the value, the mean and the scale of an
+observation by a power of two moves its units and leaves its numbers, bit for
+bit, but for the scores of a log-normal, which read the logarithms of the
+value and of the mean. <code>1/σ²</code> is 0 from <code>σ ≈ 1.3e154</code>, where <code>σ²</code> overflows,
+and infinite below about <code>7.5e-155</code>, which the curvature would read as a mean
+on the edge of its model; in units the curvature of the same observation is
+the same from <code>1e-300</code> to <code>1e300</code>.</p>
+<p>A sum of parts takes the units of the model of its total, each mean the unit
+of <code>M</code> (<code>Noise::sum_units</code>, <code>Reading::total</code>): each derivative of its Jacobian
+is between two arguments of one unit, so it is the same in them. The exact
+recursion has units of 1. The mean of a loss takes the unit of the scale <code>1/n</code>
+of its series (<code>unit_of_normalization</code> in <code>discrepancy.rs</code>), 1 without a
+normalization. <code>TermDerivatives::units</code> carries them, the exponent 0 for an
+observation of weight 0 of observation models. Each reader puts what it multiplies in the unit of the argument:
+the curvature each row of the Jacobian, in one <code>ldexp</code> with the unit of the
+parameter (<a href="../curvature/#the-curvature-is-kept-in-units-of-its-parameters">Curvature</a>),
+and <code>rounding_of_runs</code> each rounding of a mean; the floors of a profile each
+error of a run (<code>floors</code> in <code>profiles/tracer.rs</code>).</p>
+<p>A term whose noise arguments are all numbers reads the derivatives of its
+means only, and 0 at the others, which no parameter moves (<code>noise_arguments</code>
+of <code>scaled_scores</code> and <code>scaled_information</code>): the information of the <code>φ</code> of a
+negative binomial sums over its counts to past its mean, a time that grows
+with the mean, 10 s for the curvature of 20 counts of mean <code>10⁷</code>. A sum read
+through its total still reads the noise arguments of the total, which move
+with the means of its parts, and pays that time (#525).</p>
+<table>
+<thead>
+<tr>
+<th>Alternative</th>
+<th>Why not</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>(1/σ)²</code> in place of <code>1/(σ·σ)</code></td>
+<td><code>1/σ</code> is <code>1e-170</code> at <code>σ = 1e170</code>, and its square is still 0.</td>
+</tr>
+<tr>
+<td>One unit per term</td>
+<td>The <code>ν</code> of a Student t has no scale: in the unit of <code>s</code>, its information overflows with <code>s²</code>.</td>
+</tr>
+<tr>
+<td>The information in units and the scores in units of 1</td>
+<td>The score <code>z/σ</code> leaves the range before <code>z</code> does, and the readers would multiply two kinds of units.</td>
+</tr>
+<tr>
+<td>The units chosen by the curvature, after the sum</td>
+<td>The information is already 0 or infinite when it reaches the sum.</td>
+</tr>
+<tr>
+<td>The scale itself as the unit</td>
+<td>A division by it rounds; a power of two moves the exponent only.</td>
+</tr>
+<tr>
+<td>A unit for a count model, as <code>√μ</code></td>
+<td>No count that is fitted leaves the range of a number, and the infinite information of a mean of 0 marks the edge of its model.</td>
+</tr>
+<tr>
+<td>The names <code>scores</code> and <code>information</code> for values in units</td>
+<td>A caller of the values in units of 1 would compile and read other numbers.</td>
+</tr>
+<tr>
+<td>The functions in units of 1 next to those in units</td>
+<td>Each formula twice, and those in units of 1 have no caller.</td>
+</tr>
+<tr>
+<td>A unit of 1 for a loss</td>
+<td><code>2 w n²</code> is 0 or infinite for a series above about <code>1e154</code> or below <code>1e-154</code>, which <a href="../calibration/#one-meaning-of-an-observation-weight"><code>series_rms</code></a> gives a scale.</td>
+</tr>
+<tr>
+<td>A row in the unit of its argument, then in that of its parameter</td>
+<td>The row of a mean in the unit <code>2⁻³⁰</code> can be above the largest number, <code>7·2¹⁰³⁰</code>, before the unit of its parameter brings it back.</td>
+</tr>
+<tr>
+<td>A mask of the noise arguments that are parameters, in place of one flag</td>
+<td>Only the <code>φ</code> of a negative binomial costs a sum, and its model has one noise argument.</td>
+</tr>
+<tr>
+<td>The information of <code>φ</code> cached, or computed when read</td>
+<td>The means change at each call, so a cache never holds them; computed when read, it puts closures in plain data.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Guards:</strong> <code>crates/commol-calibration/tests/test_likelihood.rs::a_scale_moves_the_units_and_leaves_the_scores_and_the_information</code>,
+<code>crates/commol-calibration/tests/test_likelihood.rs::fisher_information_of_continuous_models_is_the_variance_of_their_scores</code>,
+<code>crates/commol-calibration/tests/test_likelihood.rs::without_its_noise_arguments_a_term_reads_the_derivatives_of_its_means_only</code>,
+<code>crates/commol-calibration/tests/test_likelihood.rs::a_term_reads_its_noise_arguments_when_a_parameter_sets_one</code>,
+<code>crates/commol-calibration/src/discrepancy.rs::the_mean_of_a_loss_is_in_the_unit_of_the_scale_of_its_series</code>,
+<code>crates/commol-inference/tests/test_local.rs::a_covariance_does_not_depend_on_the_unit_of_the_observations</code>,
+<code>crates/commol-inference/tests/test_local.rs::a_normalized_loss_has_the_covariance_of_any_unit_of_its_observations</code>,
+<code>crates/commol-inference/tests/test_local.rs::a_unit_holds_a_derivative_whose_product_with_the_root_of_its_information_overflows</code>,
+<code>crates/commol-inference/tests/test_local.rs::a_hessian_reads_no_step_within_the_rounding_of_its_parameter_or_its_runs</code>,
+<code>crates/commol-inference/tests/test_local.rs::the_information_of_a_sum_is_that_of_its_density</code>,
+<code>crates/commol-inference/tests/test_profile_structure.rs::the_floors_of_a_normal_model_do_not_depend_on_the_unit_of_its_observations</code>,
+<code>crates/commol-inference/tests/test_profile_structure.rs::the_floors_of_a_root_mean_squared_error_are_in_the_unit_of_its_observations</code>,
+<code>tests/uncertainty/test_observation_scales.py::test_the_information_of_a_large_standard_deviation_does_not_underflow</code>,
+<code>tests/uncertainty/test_observation_scales.py::test_the_information_of_a_small_standard_deviation_does_not_overflow</code>,
+<code>tests/uncertainty/test_observation_scales.py::test_a_normalized_loss_reads_each_series_in_its_own_scale</code>,
+<code>tests/uncertainty/test_profiles.py::test_a_small_standard_deviation_keeps_the_floors</code>.</p>
 <h2 id="distribution-functions-live-in-commol-calibration">Distribution functions live in commol-calibration<a class="headerlink" href="#distribution-functions-live-in-commol-calibration" title="Permanent link">&para;</a></h2>
 <p><code>Noise::tails</code> (<code>likelihood/density.rs</code>) gives <code>P(Y &lt; y)</code>, <code>p(y)</code> and
 <code>P(Y &gt; y)</code> of every model, <code>Noise::sum_tails</code> (<code>likelihood/sums.rs</code>) those of

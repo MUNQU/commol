@@ -6623,6 +6623,63 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
   two series is None where one of them holds one value over the positions
   they share; before, it was about 1e-17. See
   <a href="../../guide/uncertainty/dependence/#the-statistics-of-a-series">The statistics of a series</a>.</li>
+<li>The curvature of an observation with a normal or Student t model whose <code>sd</code>
+  or <code>scale</code> is above about <code>1.3e154</code> or below <code>1e-154</code>, or with a log-normal
+  model whose mean, or mean times <code>sigma</code>, is, is the one at a scale of 1:
+  each model reads its scores and its information in a unit of each argument,
+  the power of two at its scale. Multiplying the value, the <code>scale</code> and the
+  <code>sd</code> of an observation by one number leaves what it adds to <code>Laplace</code>,
+  <code>Sandwich</code>, <code>LaplaceMixture</code> and <code>InformationMatchingEta</code> unchanged with
+  <code>curvature="gauss_newton"</code>, from <code>1e-300</code> to <code>1e300</code>, and within the
+  rounding of the differences with <code>curvature="hessian"</code>. At an <code>sd</code> and a
+  <code>scale</code> of <code>1e170</code>, <code>1/sd²</code> was 0 with no message, and the observation
+  added nothing to the Gauss–Newton curvature: with 400 from it and 20400
+  from the other observations, the information of their parameter was 20400.
+  At <code>1e-170</code> a normal model raised a <code>RuntimeError</code> of a mean on the edge of
+  its observation model, which it does not have; a Student t model raised a
+  <code>ValueError</code> of a score that is not finite at both ends. The steps of
+  <code>curvature="hessian"</code> read the same information. The evaluation floor of a
+  profile reads the error of a run on the same scale: at an <code>sd</code> of <code>1e-170</code>
+  it was infinite, and a profile read <code>structurally_non_identifiable</code> where
+  it reads <code>practically_non_identifiable</code> at a scale of 1. In Rust,
+  <code>Noise::scaled_scores</code>, <code>scaled_information</code>, <code>scaled_sum_scores</code> and
+  <code>scaled_sum_information</code> take the place of <code>Noise::scores</code>, <code>information</code>,
+  <code>sum_scores</code> and <code>sum_information</code>, in the units of <code>Noise::units</code> and
+  <code>Noise::sum_units</code>, and <code>TermDerivatives</code> carries them in its field
+  <code>units</code>. See <a href="../../guide/uncertainty/local/#the-curvature-and-the-unbounded-scale">The curvature and the unbounded
+  scale</a>
+  (#543).</li>
+<li>With <code>normalize_observations=True</code>, a series whose values are above about
+  <code>1.3e154</code> or below the machine epsilon, <code>2.2e-16</code>, is divided by its own
+  root mean square, and its curvature in <code>Sandwich</code> and the profiles is the
+  one at a scale of 1: the root mean square reads its squares in the unit of
+  the largest value, and the mean of each observation of a loss is read in
+  the unit of the scale of its series. Its normalization was 0 above
+  <code>1.3e154</code>, where the squares overflow, and 1 below the machine epsilon, so
+  at <code>1e170</code> the fit of <code>loss_function="sse"</code> stayed at its initial guess and
+  its <code>Sandwich</code> raised a <code>ValueError</code> of a curvature that is not positive
+  definite, and at <code>1e-170</code> the fit stayed there too. <code>loss_function="rmse"</code>
+  reads its squares in the unit of its largest residual too, so it has a
+  derivative wherever a weighted residual is not 0: at residuals of <code>1e-170</code>
+  it raised a <code>ValueError</code> of no derivative at a perfect fit, and at <code>1e170</code>
+  its fit stayed at its initial guess. Without a normalization, residuals of
+  <code>1e-170</code> still end a fit of Nelder–Mead at its first point, where
+  <code>Sandwich</code> reads its curvature: the spread of its simplex values is below
+  any <code>sd_tolerance</code>. <code>StructuralRank</code>, <code>Collinearity</code>, the conformal
+  <code>score="normalized"</code> and <code>SeriesDistance</code> read the same scale of a series:
+  it was 1 below the machine epsilon and infinite above <code>1.3e154</code>, so a
+  parameter that only such a series reads was not identifiable, its
+  conformal band was far too wide, and ABC ignored the series. In Rust,
+  <code>LossConfig::aggregate</code> is the one function of a loss: <code>LossConfig::term</code>
+  and <code>LossConfig::finish</code> are removed, and <code>Squares</code> gives the squares in
+  their unit (#543).</li>
+<li>With a number for its <code>overdispersion</code>, a negative binomial observation of
+  one part no longer sums the information of <code>φ</code> over its counts in the
+  curvature of <code>Laplace</code>, <code>Sandwich</code>, <code>LaplaceMixture</code>,
+  <code>InformationMatchingEta</code> and the floors of a profile: a time that grows
+  with the mean, 10 s for 20 counts of mean <code>10⁷</code>, and now 0.001 s. A sum of
+  parts, whose total has a <code>φ</code> that moves with its means, and a fitted <code>φ</code>
+  still pay it, see #525 (#543).</li>
 <li>The finite differences give a derivative of 0, with the rounding of its
   runs as its error, to an output that equals its value at the point in both
   runs of one side of a central difference: the output is flat there. A

@@ -4269,7 +4269,7 @@ below any posterior spread. The mixture skips such an end
 <h2 id="gaussnewton-by-default-the-hessian-on-request">Gauss–Newton by default, the Hessian on request<a class="headerlink" href="#gaussnewton-by-default-the-hessian-on-request" title="Permanent link">&para;</a></h2>
 <p><code>Curvature::gauss_newton</code> reads the expected curvature of each observation's
 term over its arguments, the mean and the noise arguments of its model
-(<code>Noise::information</code>), through the Jacobian of <code>SensitivitySource</code> and the
+(<code>Noise::scaled_information</code>), through the Jacobian of <code>SensitivitySource</code> and the
 identity of each noise parameter: <code>Jᵀ W J</code> on the model parameters, with the
 cross terms where they do not vanish (a log-normal of a <code>Mean</code> center, the
 two arguments of a Student t). <code>Curvature::hessian</code> takes the central
@@ -4373,7 +4373,7 @@ as a difference of finite runs that overflows, so <code>Curvature::gauss_newton<
 with a <code>MethodError::Failed</code> that names the observation, its part and, for a
 derivative, the parameter (<code>check_finite</code>). The curvature does not show an
 entry that it does not read: a derivative in a term of no curvature (a weight
-of 0, a noise whose information underflows) and the prediction of a loss,
+of 0, a count whose information underflows) and the prediction of a loss,
 whose curvature is finite with any weight. The gradient of the term is then
 not finite, in the meat of the sandwich and in information matching. The rule
 does not read the weights, as a run that is not finite is refused whatever
@@ -4423,7 +4423,7 @@ on the edge of its model with a slope (<a href="../finite-differences/">finite d
 curvature of a block (the <code>scaled</code> accessors) are in a unit of each parameter,
 and <code>S = diag(s)</code> (<code>Curvature::scales</code>) is <code>dθ/du</code> times a power of two, so a
 change of unit rounds nothing. For Gauss–Newton the power is the one at the largest <code>√c |A|</code>
-of the parameter over the arguments of the terms (<code>units</code>), kept as its
+of the parameter over the arguments of the terms (<code>units</code>), in the <a href="../scores/#scores-and-information-are-in-a-unit-of-each-argument">unit of each argument</a>, kept as its
 exponent, the sum of those of <code>√c</code> and <code>|A|</code>: the product of a finite root and
 a finite derivative can be above the largest number. For the Hessian it
 is <code>1/q_j</code>, with <code>q_j</code> the power of two of the step <code>h_j</code>: the differences are
