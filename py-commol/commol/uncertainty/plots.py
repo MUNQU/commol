@@ -62,6 +62,8 @@ class PredictivePlot:
         prediction_intervals: "PredictionIntervalsData | None" = None,
         confidence_level: float = 0.95,
         axes: "Figure | None" = None,
+        band_keywords: dict[str, str | int | float | bool | None] | None = None,
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -101,6 +103,11 @@ class PredictivePlot:
             The level of the band, strictly between 0 and 1.
         axes : Figure | None
             A figure of commol to draw on, as in `ResultsPlot.series`.
+        band_keywords : dict[str, str | int | float | bool | None] | None
+            Passed to ``Axes.fill_between`` of the band of the model, such as
+            ``{"alpha": 0.15}``. The prediction intervals keep their style.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            The style of the observed points, as in `ResultsPlot.series`.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the line of the median.
 
@@ -115,8 +122,9 @@ class PredictivePlot:
             If an observation names an unknown output or factor; a
             `SeriesSum` of ``series`` has the label of an output, of a bin or
             accumulator id or of another sum, or sums an output twice; the
-            confidence level is out of range; or ``axes`` has no panel of a
-            series.
+            confidence level is out of range; ``axes`` has no panel of a
+            series; or `observed_keywords` hold ``label`` or are given with no
+            observed points.
         KeyError
             If an entry of ``series``, or a series of a `SeriesSum`, is
             neither an output nor a bin or accumulator id of the model.
@@ -136,6 +144,8 @@ class PredictivePlot:
             prediction_intervals=prediction_intervals,
             confidence_level=confidence_level,
             axes=axes,
+            band_keywords=band_keywords,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -147,6 +157,8 @@ class PredictivePlot:
         series: "list[str | SeriesSum] | None" = None,
         confidence_level: float = 0.95,
         axes: "Figure | None" = None,
+        band_keywords: dict[str, str | int | float | bool | None] | None = None,
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -169,6 +181,10 @@ class PredictivePlot:
             The level of the band, strictly between 0 and 1.
         axes : Figure | None
             A figure of commol to draw on, as in `ResultsPlot.series`.
+        band_keywords : dict[str, str | int | float | bool | None] | None
+            Passed to ``Axes.fill_between`` of the band, as in `series`.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            The style of the observed points, as in `ResultsPlot.series`.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the line of the median.
 
@@ -185,8 +201,9 @@ class PredictivePlot:
             a position or a window start the engine does not accept; a
             `SeriesSum` of ``series`` has the label of an output, of a bin or
             accumulator id or of another sum, or sums an output twice;
-            the confidence level is out of range; or ``axes`` has no panel of a
-            series.
+            the confidence level is out of range; ``axes`` has no panel of a
+            series; or `observed_keywords` hold ``label`` or are given with no
+            observed points.
         KeyError
             If an entry of ``series``, or a series of a `SeriesSum`, is
             neither an output nor a bin or accumulator id of the model.
@@ -201,6 +218,8 @@ class PredictivePlot:
             series=series,
             confidence_level=confidence_level,
             axes=axes,
+            band_keywords=band_keywords,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -217,6 +236,7 @@ class PredictivePlot:
         axes: "Figure | None" = None,
         window_style: Literal["steps", "points"] = "steps",
         band_keywords: dict[str, str | int | float | bool | None] | None = None,
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -264,6 +284,8 @@ class PredictivePlot:
         band_keywords : dict[str, str | int | float | bool | None] | None
             Passed to the band: to each rectangle of ``Axes.bar`` and to
             ``Axes.fill_between``, such as ``{"alpha": 0.15}``.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            The style of the observed points, as in `ResultsPlot.series`.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the steps (with ``"steps"``) or the
             markers (with ``"points"``) and the guide of the median.
@@ -278,8 +300,9 @@ class PredictivePlot:
         ValueError
             If there are no observations, an observation names an unknown
             output or factor, the confidence level is out of range,
-            ``axes`` has no panel of a label, or `window_style` is neither
-            ``"steps"`` nor ``"points"``.
+            ``axes`` has no panel of a label, `window_style` is neither
+            ``"steps"`` nor ``"points"``, or `observed_keywords` hold
+            ``label``.
         ImportError
             If matplotlib is not installed (``pip install 'commol[plot]'``).
         """
@@ -296,6 +319,7 @@ class PredictivePlot:
             axes=axes,
             window_style=window_style,
             band_keywords=band_keywords,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -352,6 +376,8 @@ def predictive_series(
     prediction_intervals: "PredictionIntervalsData | None" = None,
     confidence_level: float = 0.95,
     axes: "Figure | None" = None,
+    band_keywords: dict[str, str | int | float | bool | None] | None = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """The figure of `PredictivePlot.series`."""
@@ -369,6 +395,8 @@ def predictive_series(
         prediction_intervals,
         axes,
         kwargs,
+        band_keywords,
+        observed_keywords,
     )
 
 
@@ -380,6 +408,8 @@ def predictive_cumulative(
     series: "list[str | SeriesSum] | None" = None,
     confidence_level: float = 0.95,
     axes: "Figure | None" = None,
+    band_keywords: dict[str, str | int | float | bool | None] | None = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """The figure of `PredictivePlot.cumulative`."""
@@ -393,6 +423,8 @@ def predictive_cumulative(
         config,
         axes,
         kwargs,
+        band_keywords,
+        observed_keywords,
     )
 
 
@@ -409,6 +441,7 @@ def predictive_observations(
     axes: "Figure | None" = None,
     window_style: Literal["steps", "points"] = "steps",
     band_keywords: dict[str, str | int | float | bool | None] | None = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """The figure of `PredictivePlot.observations`."""
@@ -427,4 +460,5 @@ def predictive_observations(
         kwargs,
         window_style,
         band_keywords,
+        observed_keywords,
     )

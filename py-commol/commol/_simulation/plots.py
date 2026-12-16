@@ -69,6 +69,7 @@ class ResultsPlot:
         x_label: str = "Step",
         prediction_intervals: "PredictionIntervalsData | None" = None,
         axes: "Figure | None" = None,
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -121,6 +122,11 @@ class ResultsPlot:
             A figure of commol to draw on: each series is drawn on its panel,
             the `Axes` whose label is the id of the series. If None, a new
             figure.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            Passed to ``Axes.scatter`` of the observed points, each in place of
+            the default of its name (``color="red"``, ``s=30``, ``alpha=0.7``,
+            ``zorder=5``), such as ``{"s": 18}``. The label of the points stays
+            that of commol.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the line of the run, such as
             ``linewidth``, ``alpha`` or ``linestyle``.
@@ -137,8 +143,9 @@ class ResultsPlot:
             with no model; a `SeriesSum` of ``series`` has the label of an
             output, of a bin or accumulator id or of another sum, or sums an
             output twice; the results have no value at the position of an
-            observation read on its own or at the start of its window; or
-            ``axes`` has no panel of a series.
+            observation read on its own or at the start of its window;
+            ``axes`` has no panel of a series; or `observed_keywords` hold
+            ``label`` or are given with no observed points.
         KeyError
             If an entry of ``series``, or a series of a `SeriesSum`, is
             neither an output nor a bin or accumulator id of the model.
@@ -158,6 +165,7 @@ class ResultsPlot:
             x_label=x_label,
             prediction_intervals=prediction_intervals,
             axes=axes,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -169,6 +177,7 @@ class ResultsPlot:
         config: "PlotConfig | None" = None,
         series: "list[str | SeriesSum] | None" = None,
         axes: "Figure | None" = None,
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -192,6 +201,8 @@ class ResultsPlot:
             output.
         axes : Figure | None
             A figure of commol to draw on, as in `series`.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            The style of the observed points, as in `ResultsPlot.series`.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the line of the run.
 
@@ -205,7 +216,8 @@ class ResultsPlot:
         ValueError
             If a `SeriesSum` of ``series`` has the label of an output, of a
             bin or accumulator id or of another sum, or sums an output twice;
-            or ``axes`` has no panel of a series.
+            ``axes`` has no panel of a series; or `observed_keywords` hold
+            ``label`` or are given with no observed points.
         KeyError
             If an entry of ``series``, or a series of a `SeriesSum`, is
             neither an output nor a bin or accumulator id of the model.
@@ -220,6 +232,7 @@ class ResultsPlot:
             config=config,
             series=series,
             axes=axes,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -235,6 +248,7 @@ class ResultsPlot:
         x_label: str = "Step",
         axes: "Figure | None" = None,
         window_style: Literal["steps", "points"] = "steps",
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -280,6 +294,8 @@ class ResultsPlot:
             window, with a marker at ``at``. ``"points"``: a marker at
             ``at``, the end of its window, which the legend shows for the
             model.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            The style of the observed points, as in `ResultsPlot.series`.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the steps (with ``"steps"``) or the
             markers (with ``"points"``) and the guide of the model, such as
@@ -295,8 +311,9 @@ class ResultsPlot:
         ValueError
             If there are no observations; the results have no value at the
             position of an observation or at the start of its window;
-            ``axes`` has no panel of a label; or `window_style` is neither
-            ``"steps"`` nor ``"points"``.
+            ``axes`` has no panel of a label; `window_style` is neither
+            ``"steps"`` nor ``"points"``; or `observed_keywords` hold
+            ``label``.
         KeyError
             If an observation names an output the results do not have.
         ImportError
@@ -314,6 +331,7 @@ class ResultsPlot:
             x_label=x_label,
             axes=axes,
             window_style=window_style,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -387,6 +405,8 @@ class ReplicatesPlot:
         prediction_intervals: "PredictionIntervalsData | None" = None,
         confidence_level: float = 0.95,
         axes: "Figure | None" = None,
+        band_keywords: dict[str, str | int | float | bool | None] | None = None,
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -425,6 +445,11 @@ class ReplicatesPlot:
             The level of the band, strictly between 0 and 1.
         axes : Figure | None
             A figure of commol to draw on, as in `ResultsPlot.series`.
+        band_keywords : dict[str, str | int | float | bool | None] | None
+            Passed to ``Axes.fill_between`` of the band of the model, such as
+            ``{"alpha": 0.15}``. The prediction intervals keep their style.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            The style of the observed points, as in `ResultsPlot.series`.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the line of the mean.
 
@@ -457,6 +482,8 @@ class ReplicatesPlot:
             prediction_intervals=prediction_intervals,
             confidence_level=confidence_level,
             axes=axes,
+            band_keywords=band_keywords,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -468,6 +495,7 @@ class ReplicatesPlot:
         config: "PlotConfig | None" = None,
         series: "list[str | SeriesSum] | None" = None,
         axes: "Figure | None" = None,
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -488,6 +516,8 @@ class ReplicatesPlot:
             What to draw, as in `ResultsPlot.series`.
         axes : Figure | None
             A figure of commol to draw on, as in `ResultsPlot.series`.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            The style of the observed points, as in `ResultsPlot.series`.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the line of the mean.
 
@@ -513,6 +543,7 @@ class ReplicatesPlot:
             config=config,
             series=series,
             axes=axes,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -530,6 +561,7 @@ class ReplicatesPlot:
         axes: "Figure | None" = None,
         window_style: Literal["steps", "points"] = "steps",
         band_keywords: dict[str, str | int | float | bool | None] | None = None,
+        observed_keywords: dict[str, str | int | float | bool | None] | None = None,
         **kwargs: str | int | float | bool | None,
     ) -> "Figure":
         """
@@ -575,6 +607,8 @@ class ReplicatesPlot:
         band_keywords : dict[str, str | int | float | bool | None] | None
             Passed to the band: to each rectangle of ``Axes.bar`` and to
             ``Axes.fill_between``, such as ``{"alpha": 0.15}``.
+        observed_keywords : dict[str, str | int | float | bool | None] | None
+            The style of the observed points, as in `ResultsPlot.series`.
         **kwargs : str | int | float | bool | None
             Passed to ``Axes.plot`` for the steps (with ``"steps"``) or the
             markers (with ``"points"``) and the guide of the mean.
@@ -608,6 +642,7 @@ class ReplicatesPlot:
             axes=axes,
             window_style=window_style,
             band_keywords=band_keywords,
+            observed_keywords=observed_keywords,
             **kwargs,
         )
 
@@ -664,6 +699,7 @@ def run_series(
     x_label: str = "Step",
     prediction_intervals: "PredictionIntervalsData | None" = None,
     axes: "Figure | None" = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """The figure of `ResultsPlot.series`."""
@@ -681,6 +717,8 @@ def run_series(
         prediction_intervals,
         axes,
         kwargs,
+        None,
+        observed_keywords,
     )
 
 
@@ -698,6 +736,8 @@ def replicates_series(
     prediction_intervals: "PredictionIntervalsData | None" = None,
     confidence_level: float = 0.95,
     axes: "Figure | None" = None,
+    band_keywords: dict[str, str | int | float | bool | None] | None = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """The figure of `ReplicatesPlot.series`."""
@@ -717,6 +757,8 @@ def replicates_series(
         prediction_intervals,
         axes,
         kwargs,
+        band_keywords,
+        observed_keywords,
     )
 
 
@@ -728,6 +770,7 @@ def run_cumulative(
     config: "PlotConfig | None" = None,
     series: "list[str | SeriesSum] | None" = None,
     axes: "Figure | None" = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """The figure of `ResultsPlot.cumulative`."""
@@ -739,6 +782,8 @@ def run_cumulative(
         config,
         axes,
         kwargs,
+        None,
+        observed_keywords,
     )
 
 
@@ -750,6 +795,7 @@ def replicates_cumulative(
     config: "PlotConfig | None" = None,
     series: "list[str | SeriesSum] | None" = None,
     axes: "Figure | None" = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """The figure of `ReplicatesPlot.cumulative`."""
@@ -761,6 +807,8 @@ def replicates_cumulative(
         config,
         axes,
         kwargs,
+        None,
+        observed_keywords,
     )
 
 
@@ -776,6 +824,7 @@ def run_observations(
     x_label: str = "Step",
     axes: "Figure | None" = None,
     window_style: Literal["steps", "points"] = "steps",
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """The figure of `ResultsPlot.observations`."""
@@ -794,6 +843,7 @@ def run_observations(
         kwargs,
         window_style,
         None,
+        observed_keywords,
     )
 
 
@@ -811,6 +861,7 @@ def replicates_observations(
     axes: "Figure | None" = None,
     window_style: Literal["steps", "points"] = "steps",
     band_keywords: dict[str, str | int | float | bool | None] | None = None,
+    observed_keywords: dict[str, str | int | float | bool | None] | None = None,
     **kwargs: str | int | float | bool | None,
 ) -> "Figure":
     """The figure of `ReplicatesPlot.observations`."""
@@ -831,4 +882,5 @@ def replicates_observations(
         kwargs,
         window_style,
         band_keywords,
+        observed_keywords,
     )

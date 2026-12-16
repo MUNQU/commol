@@ -18,12 +18,13 @@ import logging
 import math
 from collections.abc import Callable, Mapping, Sequence
 from datetime import time
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, cast
 
 try:
     import matplotlib as mpl
     import matplotlib.pyplot as plt
     from matplotlib.axes import Axes
+    from matplotlib.collections import PathCollection
     from matplotlib.figure import Figure
     from matplotlib.ticker import FuncFormatter
     from matplotlib.typing import ColorType
@@ -92,12 +93,14 @@ def _compared_series(
     confidence_level: float = 0.95,
     window_style: WindowStyle = "steps",
     band_keywords: dict[str, LineKeywords] | None = None,
+    observed_keywords: dict[str, LineKeywords] | None = None,
     **kwargs: LineKeywords,
 ) -> Figure:
     """The figure of `plot_compared`."""
     config = config or PlotConfig()
     _apply_style(config)
     _check_window_style(window_style)
+    _check_observed_label(observed_keywords)
     if panels == "observations":
         if series is not None or window is not None:
             raise ValueError(
@@ -119,17 +122,17 @@ def _compared_series(
             kwargs,
             window_style,
             band_keywords or {},
+            observed_keywords or {},
         )
     elif panels == "series":
-        if band_keywords is not None:
-            raise ValueError(
-                "`band_keywords` style the bands of the observations: give it "
-                'only with `panels="observations"`.'
-            )
+        compared = _panels.compared_panels(
+            results, confidence_level, observed_data, series, window
+        )
+        _check_observed_keywords(
+            observed_keywords, [panel.observed for panel in compared]
+        )
         figure = _compared_series_figure(
-            _panels.compared_panels(
-                results, confidence_level, observed_data, series, window
-            ),
+            compared,
             next(iter(results.values())).plot._panel_model(),
             config,
             show_legend,
@@ -138,6 +141,8 @@ def _compared_series(
             x_label,
             axes,
             kwargs,
+            band_keywords or {},
+            observed_keywords or {},
         )
     else:
         raise ValueError(f"`panels` is 'series' or 'observations', not {panels!r}.")
@@ -158,14 +163,19 @@ def series_figure(
     prediction_intervals: "PredictionIntervalsData | None",
     axes: Figure | None,
     keywords: dict[str, LineKeywords],
+    band_keywords: dict[str, LineKeywords] | None,
+    observed_keywords: dict[str, LineKeywords] | None,
 ) -> Figure:
     """Draw the panels of series, with their prediction intervals."""
     config = config or PlotConfig()
     _apply_style(config)
+    _check_observed_keywords(observed_keywords, [panel.observed for panel in panels])
     panels = _panels.with_intervals(panels, prediction_intervals)
     figure, grid = _axes_of([panel.series for panel in panels], config, axes)
     for ax, panel in zip(grid, panels, strict=True):
-        _draw_panel(ax, panel, keywords, x_label)
+        _draw_panel(
+            ax, panel, keywords, band_keywords or {}, observed_keywords or {}, x_label
+        )
         _label_positions(ax, panel.line.positions, position_label, tick_every, model)
         if show_legend:
             ax.legend()
@@ -180,15 +190,20 @@ def cumulative_figure(
     config: PlotConfig | None,
     axes: Figure | None,
     keywords: dict[str, LineKeywords],
+    band_keywords: dict[str, LineKeywords] | None,
+    observed_keywords: dict[str, LineKeywords] | None,
 ) -> Figure:
     """Draw the panels of running totals, of the size of the configuration."""
     config = config or PlotConfig()
     _apply_style(config)
+    _check_observed_keywords(observed_keywords, [panel.observed for panel in panels])
     figure, grid = _axes_of(
         [panel.series for panel in panels], config, axes, config.figsize
     )
     for ax, panel in zip(grid, panels, strict=True):
-        _draw_panel(ax, panel, keywords, "Step")
+        _draw_panel(
+            ax, panel, keywords, band_keywords or {}, observed_keywords or {}, "Step"
+        )
         ax.legend()
     _finish(figure, output_file, config, "Cumulative")
     return figure
@@ -204,11 +219,15 @@ def _compared_series_figure(
     x_label: str,
     axes: Figure | None,
     keywords: dict[str, LineKeywords],
+    band_keywords: dict[str, LineKeywords],
+    observed_keywords: dict[str, LineKeywords],
 ) -> Figure:
     """Draw the panels of series of a comparison."""
     figure, grid = _axes_of([panel.series for panel in panels], config, axes)
     for ax, panel in zip(grid, panels, strict=True):
-        _draw_compared_panel(ax, panel, keywords, x_label)
+        _draw_compared_panel(
+            ax, panel, keywords, band_keywords, observed_keywords, x_label
+        )
         positions = sorted({at for line in panel.lines for at in line.positions})
         _label_positions(ax, positions, position_label, tick_every, model)
         if show_legend:
@@ -228,6 +247,7 @@ def _compared_observations_figure(
     keywords: dict[str, LineKeywords],
     window_style: WindowStyle,
     band_keywords: dict[str, LineKeywords],
+    observed_keywords: dict[str, LineKeywords],
 ) -> Figure:
     """Draw the panels of observed series of a comparison."""
     figure, grid = _axes_of([panel.series for panel in panels], config, axes)
@@ -245,7 +265,7 @@ def _compared_observations_figure(
                 band_keywords,
                 f"C{index}",
             )
-        _draw_observed(ax, panel.observed)
+        _draw_observed(ax, panel.observed, observed_keywords)
         _label_panel(ax, panel, x_label)
         _label_positions(
             ax, panel.observed.positions, position_label, tick_every, model
@@ -269,15 +289,23 @@ def observations_figure(
     keywords: dict[str, LineKeywords],
     window_style: WindowStyle,
     band_keywords: dict[str, LineKeywords] | None,
+    observed_keywords: dict[str, LineKeywords] | None,
 ) -> Figure:
     """Draw the panels of observed series."""
     config = config or PlotConfig()
     _apply_style(config)
     _check_window_style(window_style)
+    _check_observed_label(observed_keywords)
     figure, grid = _axes_of([panel.series for panel in panels], config, axes)
     for ax, panel in zip(grid, panels, strict=True):
         _draw_observation_panel(
-            ax, panel, keywords, window_style, band_keywords or {}, x_label
+            ax,
+            panel,
+            keywords,
+            window_style,
+            band_keywords or {},
+            observed_keywords or {},
+            x_label,
         )
         _label_positions(ax, panel.model.positions, position_label, tick_every, model)
         if show_legend:
@@ -379,11 +407,12 @@ def _draw_observation_panel(
     keywords: dict[str, LineKeywords],
     window_style: WindowStyle,
     band_keywords: dict[str, LineKeywords],
+    observed_keywords: dict[str, LineKeywords],
     x_label: str,
 ) -> None:
     """
     Draw one observed series: the model value of each observation, its band,
-    the observed values and the labels.
+    the observed values, styled by `observed_keywords`, and the labels.
     """
     _draw_observation_model(
         ax,
@@ -394,7 +423,7 @@ def _draw_observation_panel(
         window_style,
         band_keywords,
     )
-    _draw_observed(ax, panel.observed)
+    _draw_observed(ax, panel.observed, observed_keywords)
     _label_panel(ax, panel, x_label)
 
 
@@ -537,19 +566,25 @@ def _draw_points(
 
 
 def _draw_panel(
-    ax: Axes, panel: Panel, keywords: dict[str, LineKeywords], x_label: str
+    ax: Axes,
+    panel: Panel,
+    keywords: dict[str, LineKeywords],
+    band_keywords: dict[str, LineKeywords],
+    observed_keywords: dict[str, LineKeywords],
+    x_label: str,
 ) -> None:
     """
-    Draw one panel: its line, which takes `keywords`, its band, its observed
-    points, its prediction intervals, and its labels.
+    Draw one panel: its line, which takes `keywords`, its band, which takes
+    `band_keywords`, its observed points, which take `observed_keywords`, its
+    prediction intervals, in the style of commol, and its labels.
     """
     line = panel.line
     (drawn,) = ax.plot(line.positions, line.values, label=line.label)
     drawn.set(**keywords)
     if panel.band is not None:
-        _fill(ax, panel.band)
+        _fill(ax, panel.band, None, band_keywords)
     if panel.observed is not None:
-        _draw_observed(ax, panel.observed)
+        _draw_observed(ax, panel.observed, observed_keywords)
     if panel.intervals is not None and panel.prediction is not None:
         _fill(ax, panel.intervals)
         ax.plot(
@@ -565,35 +600,82 @@ def _draw_compared_panel(
     ax: Axes,
     panel: _panels.ComparedPanel,
     keywords: dict[str, LineKeywords],
+    band_keywords: dict[str, LineKeywords],
+    observed_keywords: dict[str, LineKeywords],
     x_label: str,
 ) -> None:
     """
     Draw one panel of a comparison: the line and the band of each result in
-    its own color of the cycle (``C0``, ``C1``, …), which takes `keywords`,
-    the observed points and the labels.
+    its own color of the cycle (``C0``, ``C1``, …), the line styled by
+    `keywords` and the band by `band_keywords`, the observed points, styled
+    by `observed_keywords`, and the labels.
     """
     for index, (line, band) in enumerate(zip(panel.lines, panel.bands, strict=True)):
         color = f"C{index}"
         (drawn,) = ax.plot(line.positions, line.values, label=line.label, color=color)
         drawn.set(**keywords)
         if band is not None:
-            _fill(ax, band, color)
+            _fill(ax, band, color, band_keywords)
     if panel.observed is not None:
-        _draw_observed(ax, panel.observed)
+        _draw_observed(ax, panel.observed, observed_keywords)
     _label_panel(ax, panel, x_label)
 
 
-def _draw_observed(ax: Axes, observed: _panels.Trace) -> None:
-    """Draw the observed values as points."""
-    ax.scatter(
+OBSERVED_STYLE: dict[str, LineKeywords] = {
+    "color": "red",
+    "s": 30,
+    "alpha": 0.7,
+    "zorder": 5,
+}
+"""The style of the observed points, which `observed_keywords` replace one by
+one."""
+
+
+def _draw_observed(
+    ax: Axes, observed: _panels.Trace, keywords: dict[str, LineKeywords]
+) -> None:
+    """
+    Draw the observed values as points, in the style of `OBSERVED_STYLE`
+    with each of `keywords` in place of its default, under the label of
+    commol.
+
+    matplotlib checks each keyword of `keywords` when it draws: the stub of
+    `Axes.scatter` types each one, and a dict of the caller has one type for
+    all.
+    """
+    scatter = cast(Callable[..., PathCollection], ax.scatter)
+    scatter(
         observed.positions,
         observed.values,
         label=observed.label,
-        color="red",
-        s=30,
-        alpha=0.7,
-        zorder=5,
+        **(OBSERVED_STYLE | keywords),
     )
+
+
+def _check_observed_label(keywords: dict[str, LineKeywords] | None) -> None:
+    """Refuse `observed_keywords` that hold ``label``."""
+    if keywords is not None and "label" in keywords:
+        raise ValueError(
+            "commol sets the label of the observed points, which the legend "
+            "shows: give `observed_keywords` no `label`."
+        )
+
+
+def _check_observed_keywords(
+    keywords: dict[str, LineKeywords] | None,
+    observed: Sequence[_panels.Trace | None],
+) -> None:
+    """
+    Refuse `observed_keywords` that hold ``label``, or that a figure with no
+    observed points (`observed`, of each panel) is given.
+    """
+    _check_observed_label(keywords)
+    if keywords is not None and all(trace is None for trace in observed):
+        raise ValueError(
+            "The figure has no observed points to style with "
+            "`observed_keywords`: give `observed_data`, or no "
+            "`observed_keywords`."
+        )
 
 
 def _label_panel(

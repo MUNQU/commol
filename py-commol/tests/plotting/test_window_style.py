@@ -203,11 +203,6 @@ def test_band_keywords_style_the_band(
     assert {artist.get_alpha() for artist in band} == {0.15}
 
 
-def test_band_keywords_need_observation_panels() -> None:
-    with pytest.raises(ValueError, match="`band_keywords`.*observations"):
-        plot_compared({"run": _events_run()}, band_keywords={"alpha": 0.15})
-
-
 @pytest.mark.parametrize(
     "draw",
     [
