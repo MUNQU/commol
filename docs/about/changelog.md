@@ -11,6 +11,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `scale="log"` of `CalibrationParameter`: an optimizer searches the
+  parameter in `ln θ`, between the logarithms of its bounds, which must be
+  positive and finite. A particle swarm draws and moves its particles, and
+  Nelder-Mead its simplex, in `ln θ`; the starts of `run(starts=n)` fill the
+  Latin hypercube in `ln θ`, and a start without `initial_guess` is the
+  geometric mean of the bounds. Results stay in the values of the parameter.
+  The default, `"linear"`, searches as before. See
+  [The scale of a parameter](../guide/calibration-optimizers.md#the-scale-of-a-parameter).
+
 - `observed_keywords={...}` of `plot.series`, `plot.cumulative` and
   `plot.observations` (of `SimulationResults`, `SimulationReplicates` and
   `Predictive`) and of `plot_compared`, with both kinds of panels: passed to

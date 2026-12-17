@@ -8,9 +8,11 @@
 
 use argmin::core::observers::{Observe, ObserverMode};
 use argmin::core::{
-    BoundedProblem, CostFunction, Error, Executor, IterState, Operator, PopulationState,
-    SineTransform, State, TerminationReason, TerminationStatus,
+    BoundedProblem, CostFunction, Error, Executor, IterState, Operator, PopulationState, SendAlias,
+    SineTransform, State, SyncAlias, TerminationReason, TerminationStatus,
 };
+use std::borrow::Borrow;
+
 use argmin::solver::augmentedlagrangian::{AugmentedLagrangian, AugmentedLagrangianState};
 use argmin::solver::neldermead::NelderMead;
 use argmin::solver::particleswarm::{
@@ -28,7 +30,9 @@ use crate::starts::start_seed;
 use crate::subproblem::{
     ConstraintSettings, Fixed, FixedParameter, PredictionCost, Subproblem, SubproblemResult,
 };
-use crate::types::{CalibrationEvaluation, CalibrationResult, CalibrationResultWithHistory};
+use crate::types::{
+    CalibrationEvaluation, CalibrationResult, CalibrationResultWithHistory, ParameterScale,
+};
 
 /// Configuration for Nelder-Mead optimization
 #[derive(Debug, Clone)]
@@ -457,6 +461,9 @@ pub fn optimize_with_history<E: SimulationEngine + Sync>(
 pub(crate) struct SearchSpace {
     pub(crate) bounds: Vec<(f64, f64)>,
     pub(crate) names: Vec<String>,
+    /// Whether each value is searched on the log scale
+    /// ([`ParameterScale::Log`]); empty when every one is linear.
+    pub(crate) log: Vec<bool>,
 }
 
 impl SearchSpace {
@@ -465,7 +472,79 @@ impl SearchSpace {
         Self {
             bounds: problem.parameter_bounds(),
             names: problem.parameter_names(),
+            log: problem
+                .parameters()
+                .iter()
+                .map(|p| p.scale == ParameterScale::Log)
+                .collect(),
         }
+    }
+
+    /// Whether every value is searched on its own scale.
+    fn is_linear(&self) -> bool {
+        !self.log.iter().any(|&log| log)
+    }
+
+    /// The space an optimizer searches: the logarithm of the bounds of each
+    /// value on the log scale, the bounds of the others.
+    ///
+    /// # Errors
+    ///
+    /// Returns a message that names the first value on the log scale whose
+    /// bounds are not positive and finite.
+    fn searched(&self) -> Result<Self, String> {
+        let bounds = self
+            .bounds
+            .iter()
+            .zip(&self.names)
+            .zip(self.log_flags())
+            .map(|((&(lo, hi), name), log)| {
+                if !log {
+                    Ok((lo, hi))
+                } else if lo > 0.0 && hi.is_finite() {
+                    Ok((lo.ln(), hi.ln()))
+                } else {
+                    Err(format!(
+                        "A parameter on the log scale needs positive, finite bounds: \
+                         parameter '{name}' has the bounds [{lo}, {hi}]"
+                    ))
+                }
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            bounds,
+            names: self.names.clone(),
+            log: Vec::new(),
+        })
+    }
+
+    /// Whether each value is on the log scale, one flag per value.
+    fn log_flags(&self) -> impl Iterator<Item = bool> + '_ {
+        (0..self.bounds.len()).map(|i| self.log.get(i).copied().unwrap_or(false))
+    }
+
+    /// `values`, clamped to the bounds, in the space an optimizer searches.
+    fn to_searched(&self, values: &[f64]) -> Vec<f64> {
+        self.clamp(values)
+            .into_iter()
+            .zip(self.log_flags())
+            .map(|(value, log)| if log { value.ln() } else { value })
+            .collect()
+    }
+
+    /// The values of a point of the space an optimizer searches.
+    fn to_values(log: &[bool], searched: &[f64]) -> Vec<f64> {
+        searched
+            .iter()
+            .enumerate()
+            .map(|(i, &z)| {
+                if log.get(i).copied().unwrap_or(false) {
+                    z.exp()
+                } else {
+                    z
+                }
+            })
+            .collect()
     }
 
     /// Check that every bound is finite, as every optimizer needs: a swarm
@@ -564,6 +643,9 @@ pub fn optimize_subproblem<E: SimulationEngine + Sync>(
             let mut space = SearchSpace::of(problem);
             space.bounds.remove(*index);
             space.names.remove(*index);
+            if !space.log.is_empty() {
+                space.log.remove(*index);
+            }
             let mut free = start.to_vec();
             free.remove(*index);
             let (mut fit, cost) = if space.bounds.is_empty() {
@@ -654,6 +736,45 @@ type LagrangianState = AugmentedLagrangianState<Vec<f64>, Vec<f64>, f64>;
 /// The augmented Lagrangian of `settings` on `cost` and its constraint, over
 /// `space` from `start`, with the optimizer of `config` as its inner solver.
 fn run_constrained<C>(
+    space: &SearchSpace,
+    cost: C,
+    config: &OptimizationConfig,
+    start: &[f64],
+    seed: u64,
+    settings: &ConstraintSettings,
+) -> Result<ConstrainedRun<C>, String>
+where
+    C: CostFunction<Param = Vec<f64>, Output = f64>
+        + Operator<Param = Vec<f64>, Output = Vec<f64>>
+        + Sync,
+{
+    if space.is_linear() {
+        return run_constrained_searched(space, cost, config, start, seed, settings);
+    }
+    let searched = space.searched()?;
+    let scaled = LogScaled::new(cost, space.log.clone());
+    let run = run_constrained_searched(
+        &searched,
+        scaled,
+        config,
+        &space.to_searched(start),
+        seed,
+        settings,
+    )?;
+    Ok(ConstrainedRun {
+        fit: CalibrationResult {
+            best_parameters: SearchSpace::to_values(&space.log, &run.fit.best_parameters),
+            ..run.fit
+        },
+        multiplier: run.multiplier,
+        penalty: run.penalty,
+        cost: run.cost.into_inner(),
+    })
+}
+
+/// [`run_constrained`] on the space an optimizer searches, every value on
+/// its own scale.
+fn run_constrained_searched<C>(
     space: &SearchSpace,
     cost: C,
     config: &OptimizationConfig,
@@ -776,6 +897,37 @@ where
     O: Observe<NelderMeadState> + Observe<ParticleSwarmState> + Clone + 'static,
 {
     space.check_start(start)?;
+    if space.is_linear() {
+        return run_searched(space, cost, config, start, seed, observer);
+    }
+    let searched = space.searched()?;
+    let scaled = LogScaled::new(cost, space.log.clone());
+    let (mut fit, scaled) = run_searched(
+        &searched,
+        scaled,
+        config,
+        &space.to_searched(start),
+        seed,
+        observer,
+    )?;
+    fit.best_parameters = SearchSpace::to_values(&space.log, &fit.best_parameters);
+    Ok((fit, scaled.map(LogScaled::into_inner)))
+}
+
+/// [`run`] on the space an optimizer searches, every value on its own
+/// scale. An observer sees the points of that space.
+fn run_searched<C, O>(
+    space: &SearchSpace,
+    cost: C,
+    config: &OptimizationConfig,
+    start: &[f64],
+    seed: u64,
+    observer: Option<O>,
+) -> Result<(CalibrationResult, Option<C>), String>
+where
+    C: CostFunction<Param = Vec<f64>, Output = f64> + Sync,
+    O: Observe<NelderMeadState> + Observe<ParticleSwarmState> + Clone + 'static,
+{
     match config {
         OptimizationConfig::NelderMead(nm_config) => {
             optimize_nelder_mead(space, cost, start, nm_config, observer)
@@ -813,6 +965,61 @@ pub type ParticleSwarmState = PopulationState<Particle<Vec<f64>, f64>, f64>;
 /// An observer that observes nothing, for runs without one.
 #[derive(Clone)]
 pub struct NoObserver;
+
+/// A cost of the values of the parameters, evaluated at the points of the
+/// space an optimizer searches: each value on the log scale is the
+/// exponential of its coordinate. The points of a bulk evaluation stay
+/// together, so they run in parallel as the inner cost runs them.
+struct LogScaled<C> {
+    cost: C,
+    log: Vec<bool>,
+}
+
+impl<C> LogScaled<C> {
+    fn new(cost: C, log: Vec<bool>) -> Self {
+        Self { cost, log }
+    }
+
+    fn into_inner(self) -> C {
+        self.cost
+    }
+
+    fn values(&self, searched: &[f64]) -> Vec<f64> {
+        SearchSpace::to_values(&self.log, searched)
+    }
+}
+
+impl<C: CostFunction<Param = Vec<f64>, Output = f64> + SyncAlias> CostFunction for LogScaled<C> {
+    type Param = Vec<f64>;
+    type Output = f64;
+
+    fn cost(&self, searched: &Self::Param) -> Result<Self::Output, Error> {
+        self.cost.cost(&self.values(searched))
+    }
+
+    fn bulk_cost<P>(&self, params: &[P]) -> Result<Vec<Self::Output>, Error>
+    where
+        P: Borrow<Self::Param> + SyncAlias,
+        Self::Output: SendAlias,
+        Self: SyncAlias,
+    {
+        let values: Vec<Vec<f64>> = params.iter().map(|p| self.values(p.borrow())).collect();
+        self.cost.bulk_cost(&values)
+    }
+
+    fn parallelize(&self) -> bool {
+        self.cost.parallelize()
+    }
+}
+
+impl<C: Operator<Param = Vec<f64>, Output = Vec<f64>>> Operator for LogScaled<C> {
+    type Param = Vec<f64>;
+    type Output = Vec<f64>;
+
+    fn apply(&self, searched: &Self::Param) -> Result<Self::Output, Error> {
+        self.cost.apply(&self.values(searched))
+    }
+}
 
 impl<I> Observe<I> for NoObserver {}
 
@@ -1273,6 +1480,7 @@ mod tests {
         let space = SearchSpace {
             bounds: vec![(0.0, 1.0)],
             names: vec!["x".to_string()],
+            log: Vec::new(),
         };
         let config = ParticleSwarmConfig {
             particles: 16,
@@ -1444,6 +1652,7 @@ mod tests {
         let space = SearchSpace {
             bounds: vec![(0.0, 1.0)],
             names: vec!["x".to_string()],
+            log: Vec::new(),
         };
         let config = ParticleSwarmConfig {
             max_iterations: 200,
@@ -1473,6 +1682,7 @@ mod tests {
         let space = SearchSpace {
             bounds: vec![(0.0, 1.0)],
             names: vec!["x".to_string()],
+            log: Vec::new(),
         };
         let config = ParticleSwarmConfig {
             max_iterations: 1000,
@@ -1493,6 +1703,7 @@ mod tests {
         let space = SearchSpace {
             bounds: vec![(-1e200, 1e200), (-1e200, 1e200)],
             names: vec!["x".to_string(), "y".to_string()],
+            log: Vec::new(),
         };
         let config = ParticleSwarmConfig {
             max_iterations: 5,
@@ -1579,6 +1790,7 @@ mod tests {
         let space = SearchSpace {
             bounds: vec![(0.0, 1.0), (f64::NEG_INFINITY, 1.0)],
             names: vec!["x".to_string(), "y".to_string()],
+            log: Vec::new(),
         };
         let config = ParticleSwarmConfig::default();
         let error = optimize_particle_swarm(&space, Bowl, &config, 1, None::<NoObserver>)
@@ -1597,6 +1809,7 @@ mod tests {
         let space = SearchSpace {
             bounds: vec![(-1e308, 1e308)],
             names: vec!["x".to_string()],
+            log: Vec::new(),
         };
         let config = ParticleSwarmConfig::default();
         let error = optimize_particle_swarm(&space, Bowl, &config, 1, None::<NoObserver>)
@@ -1645,6 +1858,7 @@ mod tests {
         let space = SearchSpace {
             bounds: vec![(0.0, f64::INFINITY)],
             names: vec!["x".to_string()],
+            log: Vec::new(),
         };
         let config = NelderMeadConfig::default();
         let error = optimize_nelder_mead(&space, HalfNan, &[1.0], &config, None::<NoObserver>)
@@ -1655,5 +1869,94 @@ mod tests {
                 && error.contains("parameter 'x' has the bounds [0, inf]"),
             "{error}"
         );
+    }
+
+    /// A valley at `x = 1e-4` in a box that spans six orders of magnitude,
+    /// and at `y = 0.3` on a linear one.
+    struct LogValley;
+
+    impl CostFunction for LogValley {
+        type Param = Vec<f64>;
+        type Output = f64;
+
+        fn cost(&self, p: &Self::Param) -> Result<Self::Output, Error> {
+            Ok((p[0].ln() - 1e-4_f64.ln()).powi(2) + (p[1] - 0.3).powi(2))
+        }
+    }
+
+    fn log_space() -> SearchSpace {
+        SearchSpace {
+            bounds: vec![(1e-6, 1.0), (0.0, 1.0)],
+            names: vec!["x".to_string(), "y".to_string()],
+            log: vec![true, false],
+        }
+    }
+
+    #[test]
+    fn a_polished_swarm_on_the_log_scale_gives_the_values_of_the_parameters() {
+        let config = OptimizationConfig::ParticleSwarm(ParticleSwarmConfig {
+            max_iterations: 100,
+            polish: Some(Box::new(NelderMeadConfig::default())),
+            ..ParticleSwarmConfig::default()
+        });
+        let (fit, _) = run(
+            &log_space(),
+            LogValley,
+            &config,
+            &[0.5, 0.5],
+            3,
+            None::<NoObserver>,
+        )
+        .unwrap();
+        let x = fit.best_parameters[0];
+        assert!((x.ln() - 1e-4_f64.ln()).abs() < 1e-3, "{fit:?}");
+        assert!((fit.best_parameters[1] - 0.3).abs() < 1e-3, "{fit:?}");
+    }
+
+    #[test]
+    fn nelder_mead_on_the_log_scale_starts_from_the_values_it_is_given() {
+        let config = OptimizationConfig::NelderMead(NelderMeadConfig::default());
+        let (fit, _) = run(
+            &log_space(),
+            LogValley,
+            &config,
+            &[0.01, 0.5],
+            3,
+            None::<NoObserver>,
+        )
+        .unwrap();
+        assert!(
+            (fit.best_parameters[0].ln() - 1e-4_f64.ln()).abs() < 1e-3,
+            "{fit:?}"
+        );
+        assert!(fit.best_parameters[0] > 1e-6 && fit.best_parameters[0] < 1.0);
+    }
+
+    #[test]
+    fn the_log_scale_refuses_a_bound_that_is_not_positive() {
+        let space = SearchSpace {
+            bounds: vec![(0.0, 1.0)],
+            names: vec!["x".to_string()],
+            log: vec![true],
+        };
+        let config = OptimizationConfig::NelderMead(NelderMeadConfig::default());
+        let Err(error) = run(&space, Bowl, &config, &[0.5], 3, None::<NoObserver>) else {
+            panic!("the log scale took a bound of 0");
+        };
+        assert!(
+            error.contains("log scale") && error.contains("'x'"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn the_space_of_the_log_scale_is_the_logarithm_of_the_values() {
+        let space = log_space();
+        let searched = space.searched().unwrap();
+        assert_eq!(searched.bounds, vec![(1e-6_f64.ln(), 0.0), (0.0, 1.0)]);
+        let point = space.to_searched(&[1e-3, 0.4]);
+        assert_eq!(point, vec![1e-3_f64.ln(), 0.4]);
+        let back = SearchSpace::to_values(&space.log, &point);
+        assert!((back[0] - 1e-3).abs() < 1e-15 && back[1] == 0.4);
     }
 }

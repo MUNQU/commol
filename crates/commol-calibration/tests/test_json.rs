@@ -17,7 +17,7 @@ fn problem_json(swarm: &str, problem: &str) -> String {
         "observed_data": [{{"at": 1.0, "output": "B", "outputs": null, "coefficients": null,
             "label": "B", "value": 2.0, "weight": 1.0, "factor_id": null, "scale": 1.0, "background": 0.0, "window": null, "parts": 1, "trials": null}}],
         "parameters": [{{"id": "k", "parameter_type": "parameter", "min_bound": 0.0,
-            "max_bound": 1.0, "initial_guess": null}}],
+            "max_bound": 1.0, "initial_guess": null, "scale": "linear"}}],
         "constraints": [],
         "loss_function": "sse",
         "observation_models": null,
@@ -440,7 +440,7 @@ fn a_start_gives_the_values_of_the_parameters_its_end_has() {
 fn parameter(id: &str, min: &str, max: &str, guess: &str) -> String {
     format!(
         r#"{{"id": "{id}", "parameter_type": "parameter", "min_bound": {min},
-        "max_bound": {max}, "initial_guess": {guess}}}"#
+        "max_bound": {max}, "initial_guess": {guess}, "scale": "linear"}}"#
     )
 }
 
@@ -449,7 +449,7 @@ fn with_parameters(parameters: &str, swarm: bool) -> Result<ProblemSettings, Str
     let mut text = with(
         &problem_json("", ""),
         r#"[{"id": "k", "parameter_type": "parameter", "min_bound": 0.0,
-            "max_bound": 1.0, "initial_guess": null}]"#,
+            "max_bound": 1.0, "initial_guess": null, "scale": "linear"}]"#,
         parameters,
     );
     if !swarm {
