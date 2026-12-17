@@ -579,6 +579,22 @@ fn a_model_that_reads_the_step_runs_below_5e8() {
 }
 
 #[test]
+fn a_run_of_more_than_5000_solver_steps_has_no_step_limit() {
+    // A rate that reads `step` cuts the run at every integer, so the pieces
+    // of 6000 units take more than the 5000 steps that diffsol allows by
+    // default.
+    let rows = engine(&rate_model("if(step >= 0, k, 0)"))
+        .run(6000)
+        .unwrap()
+        .rows;
+    for t in [1, 10, 100] {
+        let expected = 1000.0 * (-0.1 * t as f64).exp();
+        assert_close(rows[t][0], expected, 1e-7, &format!("A({t})"));
+    }
+    assert_close(rows[6000][0] + rows[6000][1], 1000.0, 1e-9, "conservation");
+}
+
+#[test]
 fn a_rate_that_switches_on_the_step_acts_only_on_its_window() {
     let rows = engine(&rate_model("if(step >= 2, if(step < 4, 0.5, 0), 0)"))
         .run(6)

@@ -39,7 +39,7 @@ plot = [
     "matplotlib (>=3.10,<4.0)",
 ]
 dev = [
-    "maturin>=1.9.1,<1.16.0",
+    "maturin>=1.9.1,<1.17.0",
     "matplotlib (>=3.10,<4.0)",
     "pre-commit>=3.8,<5.0",
     "pydot>=4.0,<5.0",
@@ -67,7 +67,7 @@ Repository = "https://github.com/MUNQU/commol"
 
 # Build system
 [build-system]
-requires = ["maturin>=1.9.1,<1.16.0"]
+requires = ["maturin>=1.9.1,<1.17.0"]
 build-backend = "maturin"
 
 [tool.maturin]

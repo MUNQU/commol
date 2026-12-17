@@ -421,7 +421,7 @@ pub fn check_parameters(parameters: &[CalibrationParameter]) -> Result<(), Strin
 /// |---|---|
 /// | `SumSquaredError` | `Σ w·r²` |
 /// | `RootMeanSquaredError` | `√(Σ w·r² / Σ w)` |
-/// | `MeanAbsoluteError` | `Σ w·|r| / Σ w` |
+/// | `MeanAbsoluteError` | `Σ w·\|r\| / Σ w` |
 ///
 /// With every weight at 1 they are the usual unweighted losses.
 ///
