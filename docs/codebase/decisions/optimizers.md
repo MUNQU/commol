@@ -90,10 +90,8 @@ the result or a prior reads.
 | `log10` | The same search in another unit. |
 
 **Guards:** `crates/commol-calibration/tests/test_scale.rs`;
-`optimization::tests::the_space_of_the_log_scale_is_the_logarithm_of_the_values`,
-`a_polished_swarm_on_the_log_scale_gives_the_values_of_the_parameters`,
-`nelder_mead_on_the_log_scale_starts_from_the_values_it_is_given`,
-`the_log_scale_refuses_a_bound_that_is_not_positive`;
+`optimization::tests` (the tests whose names say `on_the_log_scale` or
+`of_the_log_scale`, and `the_log_scale_refuses_a_bound_that_is_not_positive`);
 `tests/calibration/test_optimizers.py::test_a_parameter_on_the_log_scale_is_fitted_and_given_in_its_values`.
 
 ## A swarm scores in parallel and keeps the order of its particles

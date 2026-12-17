@@ -1941,6 +1941,7 @@ mod tests {
         };
         let config = OptimizationConfig::NelderMead(NelderMeadConfig::default());
         let Err(error) = run(&space, Bowl, &config, &[0.5], 3, None::<NoObserver>) else {
+            // coverage: the failure of a test, a bound of 0 taken on the log scale
             panic!("the log scale took a bound of 0");
         };
         assert!(
@@ -1958,5 +1959,90 @@ mod tests {
         assert_eq!(point, vec![1e-3_f64.ln(), 0.4]);
         let back = SearchSpace::to_values(&space.log, &point);
         assert!((back[0] - 1e-3).abs() < 1e-15 && back[1] == 0.4);
+    }
+
+    /// [`LogValley`] with the constraint `y = 0.6`, as `g(θ) − c`.
+    impl Operator for LogValley {
+        type Param = Vec<f64>;
+        type Output = Vec<f64>;
+
+        fn apply(&self, p: &Self::Param) -> Result<Self::Output, Error> {
+            Ok(vec![p[1] - 0.6])
+        }
+    }
+
+    #[test]
+    fn a_constrained_run_on_the_log_scale_gives_the_values_of_the_parameters() {
+        let simplex = OptimizationConfig::NelderMead(NelderMeadConfig::default());
+        // A swarm scores in bulk, which asks the cost whether to parallelize.
+        let swarm = OptimizationConfig::ParticleSwarm(ParticleSwarmConfig {
+            max_iterations: 1000,
+            ..ParticleSwarmConfig::default()
+        });
+        let settings = ConstraintSettings::for_value(0.6);
+        for config in [simplex, swarm] {
+            let run = run_constrained(&log_space(), LogValley, &config, &[0.01, 0.5], 3, &settings)
+                .unwrap();
+            let fit = run.fit;
+            assert!(
+                (fit.best_parameters[0].ln() - 1e-4_f64.ln()).abs() < 1e-3,
+                "{fit:?}"
+            );
+            assert!((fit.best_parameters[1] - 0.6).abs() < 1e-6, "{fit:?}");
+        }
+    }
+
+    /// A model whose every run fails: in its cost when `cost` is true, else
+    /// in its constraint.
+    struct Failing {
+        cost: bool,
+    }
+
+    impl CostFunction for Failing {
+        type Param = Vec<f64>;
+        type Output = f64;
+
+        fn cost(&self, _: &Self::Param) -> Result<Self::Output, Error> {
+            if self.cost {
+                return Err(Error::msg("the model failed"));
+            }
+            Ok(0.0)
+        }
+    }
+
+    impl Operator for Failing {
+        type Param = Vec<f64>;
+        type Output = Vec<f64>;
+
+        fn apply(&self, _: &Self::Param) -> Result<Self::Output, Error> {
+            Err(Error::msg("the constraint failed"))
+        }
+    }
+
+    #[test]
+    fn an_error_of_the_model_on_the_log_scale_is_the_error_of_the_run() {
+        let config = OptimizationConfig::NelderMead(NelderMeadConfig::default());
+        let start = [0.01, 0.5];
+        let failing = Failing { cost: true };
+        let Err(error) = run(
+            &log_space(),
+            failing,
+            &config,
+            &start,
+            3,
+            None::<NoObserver>,
+        ) else {
+            // coverage: the failure of a test, a fit from a cost that fails
+            panic!("a run whose cost fails gave a fit");
+        };
+        assert!(error.contains("the model failed"), "{error}");
+        let settings = ConstraintSettings::for_value(0.6);
+        let failing = Failing { cost: false };
+        let Err(error) = run_constrained(&log_space(), failing, &config, &start, 3, &settings)
+        else {
+            // coverage: the failure of a test, a fit from a constraint that fails
+            panic!("a constrained run whose constraint fails gave a fit");
+        };
+        assert!(error.contains("the constraint failed"), "{error}");
     }
 }
