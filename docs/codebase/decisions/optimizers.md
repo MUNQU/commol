@@ -62,6 +62,40 @@ constrained swarm shows the error of the swarm under the error of
 `crates/commol-inference/tests/test_identifiability.rs::a_measure_over_the_bounds_refuses_an_infinite_bound`;
 `tests/calibration/test_optimizers.py::test_an_optimizer_refuses_an_infinite_bound`.
 
+## A parameter on the log scale is searched in its logarithm
+
+`CalibrationParameter.scale` (`ParameterScale`, `crates/commol-calibration/src/types.rs`) is `linear` or
+`log`. On `log`, `SearchSpace::searched` (`optimization.rs`) gives every
+optimizer the bounds `[ln lo, ln hi]`, and `LogScaled` wraps the cost so that
+it scores `exp` of each such coordinate: the swarm draws and moves its
+particles in `ln θ`, and the sine transform of Nelder-Mead maps onto the same
+logarithmic bounds. A start is clamped to its bounds before its logarithm
+(`SearchSpace::to_searched`). The result and the history of the evaluations
+are in the values (`SearchSpace::to_values`, and the inner cost records what
+it scores); an observer of the run sees the points of the searched space. The starts of `start_points` place
+the fraction of each coordinate of the Latin hypercube on the scale of its
+parameter (`CalibrationParameter::at_fraction`), and the initial value
+without a guess is the geometric mean of the bounds. `check` refuses `log`
+unless both bounds are positive and finite. A linear parameter is searched
+bit for bit as before: its midpoint stays `(lo + hi) / 2`.
+
+**Rule:** the scale changes where an optimizer searches, never what the cost,
+the result or a prior reads.
+
+| Alternative | Why not |
+|---|---|
+| A list of log parameters in the configuration of the optimizer | The starts, the swarm and Nelder-Mead read the scale from three places, and a problem with two optimizers could disagree. |
+| A scale inside each optimizer of the fork | Every solver of argmin would need it; one wrapper of the cost serves them all. |
+| The modeller fits `ln θ` as the parameter | The model, the priors and every result would be in `ln θ`, and the bounds would need a second translation. |
+| `log10` | The same search in another unit. |
+
+**Guards:** `crates/commol-calibration/tests/test_scale.rs`;
+`optimization::tests::the_space_of_the_log_scale_is_the_logarithm_of_the_values`,
+`a_polished_swarm_on_the_log_scale_gives_the_values_of_the_parameters`,
+`nelder_mead_on_the_log_scale_starts_from_the_values_it_is_given`,
+`the_log_scale_refuses_a_bound_that_is_not_positive`;
+`tests/calibration/test_optimizers.py::test_a_parameter_on_the_log_scale_is_fitted_and_given_in_its_values`.
+
 ## A swarm scores in parallel and keeps the order of its particles
 
 The argmin fork runs with its feature `rayon`, so a particle swarm asks for
