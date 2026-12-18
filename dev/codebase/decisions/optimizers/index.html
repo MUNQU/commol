@@ -3129,6 +3129,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-parameter-on-the-log-scale-is-searched-in-its-logarithm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A parameter on the log scale is searched in its logarithm
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-swarm-scores-in-parallel-and-keeps-the-order-of-its-particles" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4163,6 +4174,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#a-parameter-on-the-log-scale-is-searched-in-its-logarithm" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A parameter on the log scale is searched in its logarithm
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#a-swarm-scores-in-parallel-and-keeps-the-order-of-its-particles" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -4309,6 +4331,53 @@ constrained swarm shows the error of the swarm under the error of
 <code>a_constrained_swarm_names_the_reason_of_bounds_too_far_apart</code>;
 <code>crates/commol-inference/tests/test_identifiability.rs::a_measure_over_the_bounds_refuses_an_infinite_bound</code>;
 <code>tests/calibration/test_optimizers.py::test_an_optimizer_refuses_an_infinite_bound</code>.</p>
+<h2 id="a-parameter-on-the-log-scale-is-searched-in-its-logarithm">A parameter on the log scale is searched in its logarithm<a class="headerlink" href="#a-parameter-on-the-log-scale-is-searched-in-its-logarithm" title="Permanent link">&para;</a></h2>
+<p><code>CalibrationParameter.scale</code> (<code>ParameterScale</code>, <code>crates/commol-calibration/src/types.rs</code>) is <code>linear</code> or
+<code>log</code>. On <code>log</code>, <code>SearchSpace::searched</code> (<code>optimization.rs</code>) gives every
+optimizer the bounds <code>[ln lo, ln hi]</code>, and <code>LogScaled</code> wraps the cost so that
+it scores <code>exp</code> of each such coordinate: the swarm draws and moves its
+particles in <code>ln θ</code>, and the sine transform of Nelder-Mead maps onto the same
+logarithmic bounds. A start is clamped to its bounds before its logarithm
+(<code>SearchSpace::to_searched</code>). The result and the history of the evaluations
+are in the values (<code>SearchSpace::to_values</code>, and the inner cost records what
+it scores); an observer of the run sees the points of the searched space. The starts of <code>start_points</code> place
+the fraction of each coordinate of the Latin hypercube on the scale of its
+parameter (<code>CalibrationParameter::at_fraction</code>), and the initial value
+without a guess is the geometric mean of the bounds. <code>check</code> refuses <code>log</code>
+unless both bounds are positive and finite. A linear parameter is searched
+bit for bit as before: its midpoint stays <code>(lo + hi) / 2</code>.</p>
+<p><strong>Rule:</strong> the scale changes where an optimizer searches, never what the cost,
+the result or a prior reads.</p>
+<table>
+<thead>
+<tr>
+<th>Alternative</th>
+<th>Why not</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A list of log parameters in the configuration of the optimizer</td>
+<td>The starts, the swarm and Nelder-Mead read the scale from three places, and a problem with two optimizers could disagree.</td>
+</tr>
+<tr>
+<td>A scale inside each optimizer of the fork</td>
+<td>Every solver of argmin would need it; one wrapper of the cost serves them all.</td>
+</tr>
+<tr>
+<td>The modeller fits <code>ln θ</code> as the parameter</td>
+<td>The model, the priors and every result would be in <code>ln θ</code>, and the bounds would need a second translation.</td>
+</tr>
+<tr>
+<td><code>log10</code></td>
+<td>The same search in another unit.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Guards:</strong> <code>crates/commol-calibration/tests/test_scale.rs</code>;
+<code>optimization::tests</code> (the tests whose names say <code>on_the_log_scale</code> or
+<code>of_the_log_scale</code>, and <code>the_log_scale_refuses_a_bound_that_is_not_positive</code>);
+<code>tests/calibration/test_optimizers.py::test_a_parameter_on_the_log_scale_is_fitted_and_given_in_its_values</code>.</p>
 <h2 id="a-swarm-scores-in-parallel-and-keeps-the-order-of-its-particles">A swarm scores in parallel and keeps the order of its particles<a class="headerlink" href="#a-swarm-scores-in-parallel-and-keeps-the-order-of-its-particles" title="Permanent link">&para;</a></h2>
 <p>The argmin fork runs with its feature <code>rayon</code>, so a particle swarm asks for
 the costs of an iteration at once (<code>bulk_cost</code>). <code>OptimizationObjective</code>,

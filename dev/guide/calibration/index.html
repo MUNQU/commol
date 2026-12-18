@@ -4604,7 +4604,13 @@ scale, add a known background, or compare a gain over a window:
 <td><code>initial_guess</code></td>
 <td><code>float \| None</code></td>
 <td><code>None</code></td>
-<td>Where the optimizer starts, a finite number between the bounds; the midpoint of the bounds if <code>None</code>.</td>
+<td>Where the optimizer starts, a finite number between the bounds; the middle of the bounds on <code>scale</code> if <code>None</code>: the midpoint, or the geometric mean on the log scale.</td>
+</tr>
+<tr>
+<td><code>scale</code></td>
+<td><code>str</code></td>
+<td><code>"linear"</code></td>
+<td>The scale an optimizer searches the value in: <code>"linear"</code>, or <code>"log"</code> for a value whose bounds span several orders of magnitude, such as a probability between <code>1e-5</code> and 1. On <code>"log"</code> the bounds must be positive and finite; see <a href="../calibration-optimizers/#the-scale-of-a-parameter">The scale of a parameter</a>.</td>
 </tr>
 </tbody>
 </table>

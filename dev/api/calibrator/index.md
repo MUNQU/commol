@@ -1509,13 +1509,14 @@ Defines a parameter or initial condition to be calibrated with its bounds.
 
 Attributes:
 
-| Name             | Type                                            | Description                                                                                                                                                                                                                                                                |
-| ---------------- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`             | `str`                                           | Identifier (parameter ID for parameters, bin ID for initial conditions)                                                                                                                                                                                                    |
-| `parameter_type` | `{parameter, initial_condition, factor, noise}` | What the value is: a parameter of the model; the initial amount of a compartment, a bin or a category; a factor that multiplies the model output of an observation; or an argument of an observation model, such as its standard deviation, which never reaches the engine |
-| `min_bound`      | `float`                                         | Minimum allowed value for this parameter                                                                                                                                                                                                                                   |
-| `max_bound`      | `float`                                         | Maximum allowed value for this parameter, above min_bound. A bound may be infinite, for a prior on a half-line; an optimizer refuses it (a particle swarm when the problem is built, Nelder-Mead when it runs).                                                            |
-| `initial_guess`  | \`float                                         | None\`                                                                                                                                                                                                                                                                     |
+| Name             | Type                                            | Description                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`             | `str`                                           | Identifier (parameter ID for parameters, bin ID for initial conditions)                                                                                                                                                                                                                                                                                                                                                                               |
+| `parameter_type` | `{parameter, initial_condition, factor, noise}` | What the value is: a parameter of the model; the initial amount of a compartment, a bin or a category; a factor that multiplies the model output of an observation; or an argument of an observation model, such as its standard deviation, which never reaches the engine                                                                                                                                                                            |
+| `min_bound`      | `float`                                         | Minimum allowed value for this parameter                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `max_bound`      | `float`                                         | Maximum allowed value for this parameter, above min_bound. A bound may be infinite, for a prior on a half-line; an optimizer refuses it (a particle swarm when the problem is built, Nelder-Mead when it runs).                                                                                                                                                                                                                                       |
+| `initial_guess`  | \`float                                         | None\`                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `scale`          | `{linear, log}`                                 | The scale an optimizer searches the parameter in (default "linear"). On "log" it searches ln θ between the logarithms of the bounds, which must be positive and finite, so that every order of magnitude of a parameter whose bounds span several gets the same share of the search: the particles of a swarm, the simplex of Nelder-Mead and the starts of a multi-start optimization. The fit and every result stay in the values of the parameter. |
 
 Source code in `commol/_problem/problem.py`
 
@@ -1541,8 +1542,17 @@ class CalibrationParameter(EngineChecked):
         (a particle swarm when the problem is built, Nelder-Mead when it
         runs).
     initial_guess : float | None
-        Optional starting value for optimization (if None, midpoint is
-        used): a finite number between the bounds
+        Optional starting value for optimization (if None, the middle of the
+        bounds on `scale` is used: the midpoint, or the geometric mean on the
+        log scale): a finite number between the bounds
+    scale : {"linear", "log"}
+        The scale an optimizer searches the parameter in (default "linear").
+        On "log" it searches ``ln θ`` between the logarithms of the bounds,
+        which must be positive and finite, so that every order of magnitude
+        of a parameter whose bounds span several gets the same share of the
+        search: the particles of a swarm, the simplex of Nelder-Mead and the
+        starts of a multi-start optimization. The fit and every result stay
+        in the values of the parameter.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -1560,6 +1570,9 @@ class CalibrationParameter(EngineChecked):
     max_bound: float = Field(default=..., description="Maximum allowed value")
     initial_guess: float | None = Field(
         default=None, description="Optional starting value for optimization"
+    )
+    scale: Literal["linear", "log"] = Field(
+        default="linear", description="The scale an optimizer searches it in"
     )
 ```
 

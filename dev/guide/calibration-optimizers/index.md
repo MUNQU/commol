@@ -96,7 +96,7 @@ print(calibrate(nelder_mead))  # {'k1': 0.4, 'k2': 0.1}
 | `verbose`                        | `False`                  | Writes a progress table to `sys.stdout` (a notebook shows it). It shows one start, so it needs `run(starts=1)`.                          |
 | `header_interval`                | `100`                    | With `verbose`, repeats the table header every this many iterations.                                                                     |
 
-The search starts at `initial_guess`, or at the midpoint of the bounds; a start of 0 works. Nelder-Mead moves in an unbounded coordinate `u`, and the value it scores is `lo + (hi − lo)·(sin u + 1)/2` (the transform of MINUIT and lmfit), so every value it tries is inside the bounds (`SineTransform` of the argmin fork). An optimum exactly at a bound is reached only asymptotically, so it can take more iterations. Every optimizer needs finite bounds: Nelder-Mead searches through their transform, and a particle swarm draws its particles inside them. A run with an infinite bound fails with a message that names the parameter, `An optimizer searches inside the bounds, so they must be finite`. A particle swarm also draws the velocity of each particle between `−(hi − lo)` and `hi − lo`. So twice the width of the bounds must be finite too. Bounds such as `(-1e308, 1e308)` fail with the error of the argmin fork: `Optimization failed: ... the bounds are too far apart. ...`.
+The search starts at `initial_guess`, or at the middle of the bounds on the scale of the parameter; a start of 0 works. Nelder-Mead moves in an unbounded coordinate `u`, and the value it scores is `lo + (hi − lo)·(sin u + 1)/2` (the transform of MINUIT and lmfit), so every value it tries is inside the bounds (`SineTransform` of the argmin fork). An optimum exactly at a bound is reached only asymptotically, so it can take more iterations. Every optimizer needs finite bounds: Nelder-Mead searches through their transform, and a particle swarm draws its particles inside them. A run with an infinite bound fails with a message that names the parameter, `An optimizer searches inside the bounds, so they must be finite`. A particle swarm also draws the velocity of each particle between `−(hi − lo)` and `hi − lo`. So twice the width of the bounds must be finite too. Bounds such as `(-1e308, 1e308)` fail with the error of the argmin fork: `Optimization failed: ... the bounds are too far apart. ...`.
 
 ## `converged` and `termination_reason`
 
@@ -225,9 +225,31 @@ print({name: round(value, 4) for name, value in result.best_parameters.items()})
 
 Each start polishes its own end, so the starts stay apart, and [`StartsIdentifiability`](https://munqu.github.io/commol/latest/guide/uncertainty/identifiability/#starts) reads the spread of the polished ends. A swarm polishes only with Nelder-Mead.
 
+## The scale of a parameter
+
+A parameter with `scale="log"` is searched in `ln θ`, between the logarithms of its bounds. A uniform draw between `1e-5` and 1 falls below `0.01` once in a hundred; on the log scale each of the five orders of magnitude gets a fifth of the draws. So the scale matters for a parameter whose bounds span several orders of magnitude and whose value may lie in any of them: a probability, a fraction, a rate.
+
+- A particle swarm draws its particles and moves them in `ln θ`.
+- Nelder-Mead moves its simplex in `ln θ`, through the sine transform of the logarithms of the bounds.
+- The starts of `run(starts=n)` fill the Latin hypercube in `ln θ`, and the start of a parameter without `initial_guess` is the geometric mean of its bounds.
+
+The fit, the history of the evaluations and every result keep the values of the parameter; only the search changes. A parameter on the log scale needs positive, finite bounds: a bound at or below 0, or infinite, raises an error that names it. The scale belongs to the search, not to the model: a prior of a sampler is set apart, with `LogUniform` for instance.
+
+```python
+from commol import CalibrationParameter
+
+p_admission = CalibrationParameter(
+    id="p_admission",
+    parameter_type="parameter",
+    min_bound=1e-5,
+    max_bound=1.0,
+    scale="log",
+)
+```
+
 ## Several starts
 
-`Calibrator.run(starts=n)` runs the optimizer from `n` start points in parallel and returns the best result. Start 0 is the initial guess of each parameter (its `initial_guess`, or the midpoint of its bounds). Start `i > 0` is a row of a Latin hypercube over the bounds, drawn from the problem's `seed`: with `n − 1` rows, each parameter has one start in each of `n − 1` equal strata of its bounds, so the starts cover the parameter space (`start_points` in `crates/commol-calibration/src/starts.rs`). A particle swarm draws its own population; each start takes its own seed, also drawn from the problem's `seed`, so start 0 of `run(starts=n)` is the result of `run()`, with or without `verbose`.
+`Calibrator.run(starts=n)` runs the optimizer from `n` start points in parallel and returns the best result. Start 0 is the initial guess of each parameter (its `initial_guess`, or the middle of its bounds on its scale). Start `i > 0` is a row of a Latin hypercube over the bounds, on the scale of each parameter, drawn from the problem's `seed`: with `n − 1` rows, each parameter has one start in each of `n − 1` equal strata of its bounds, so the starts cover the parameter space (`start_points` in `crates/commol-calibration/src/starts.rs`). A particle swarm draws its own population; each start takes its own seed, also drawn from the problem's `seed`, so start 0 of `run(starts=n)` is the result of `run()`, with or without `verbose`.
 
 A particle swarm also scores the particles of each iteration in parallel, in the order of the particles, so the result does not depend on the number of threads. `commol.parallelism.threads` chooses the threads and whether the particles run in parallel: see [Threads and Parallelism](https://munqu.github.io/commol/latest/guide/parallelism/index.md).
 
