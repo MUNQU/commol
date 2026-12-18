@@ -825,7 +825,7 @@ fn the_inputs_are_distributions_or_a_sample() {
         ))
     };
     let k = r#"[{"id": "k", "parameter_type": "parameter", "min_bound": 0.0,
-        "max_bound": 1.0, "initial_guess": null}]"#;
+        "max_bound": 1.0, "initial_guess": null, "scale": "linear"}]"#;
     let uniform = r#"{"k": {"kind": "uniform"}}"#;
     let sample = || {
         commol_inference::ParameterSample::new(

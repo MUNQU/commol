@@ -7,6 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from commol import (
+    CalibrationParameter,
     CalibrationProblem,
     Calibrator,
     NelderMeadConfig,
@@ -516,3 +517,35 @@ def test_an_optimizer_refuses_an_infinite_bound() -> None:
         bounded("k", 0.0, 0.0)
     with pytest.raises(ValueError, match=r"initial_guess \(2\) must be a finite"):
         bounded("k", 0.0, 1.0, initial_guess=2.0)
+
+
+def _log_k(low: float, high: float) -> CalibrationParameter:
+    return CalibrationParameter(
+        id="k", parameter_type="parameter", min_bound=low, max_bound=high, scale="log"
+    )
+
+
+def test_a_parameter_on_the_log_scale_is_fitted_and_given_in_its_values() -> None:
+    truth = Simulation(_ab(TRUE_K)).run(10)
+    swarm = ParticleSwarmConfig(
+        particles=10, max_iterations=30, polish=NelderMeadConfig(max_iterations=2000)
+    )
+    for config in [NelderMeadConfig(max_iterations=2000), swarm]:
+        problem = CalibrationProblem(
+            observed_data=observed(truth, "B", range(1, 11)),
+            parameters=[_log_k(1e-4, 1.0)],
+            loss_function="sse",
+            optimization_config=config,
+            seed=SEED,
+        )
+
+        result = _calibrate(problem)
+
+        assert result.best_parameters["k"] == pytest.approx(TRUE_K, rel=1e-3)
+
+
+def test_a_parameter_on_the_log_scale_needs_positive_finite_bounds() -> None:
+    message = r"log scale needs positive, finite bounds: parameter 'k'"
+    for low, high in [(0.0, 1.0), (1e-3, math.inf)]:
+        with pytest.raises(ValueError, match=message):
+            _log_k(low, high)

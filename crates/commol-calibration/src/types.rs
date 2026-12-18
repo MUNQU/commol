@@ -23,6 +23,25 @@ pub enum CalibrationParameterType {
     Noise,
 }
 
+/// The scale an optimizer searches a parameter in, named as the Python API
+/// names it: `"linear"` (default) or `"log"`.
+///
+/// On `"log"` an optimizer searches `ln θ` between the logarithms of the
+/// bounds, so that every order of magnitude of a parameter whose bounds span
+/// several gets the same share of the search: a particle swarm draws its
+/// particles and Nelder-Mead moves its simplex in `ln θ`, and the starts of a
+/// multi-start optimization fill the hypercube in `ln θ`. The fit, its
+/// history and every result stay in the values of the parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ParameterScale {
+    /// The values of the parameter
+    #[default]
+    Linear,
+    /// The logarithm of the values; both bounds must be positive and finite
+    Log,
+}
+
 /// Represents an observed data point to fit against. The Python API writes
 /// it as an [`Observation`](crate::settings::Observation).
 #[derive(Debug, Clone, PartialEq)]
@@ -265,8 +284,12 @@ pub struct CalibrationParameter {
     /// Maximum allowed value
     pub max_bound: f64,
 
-    /// Optional initial guess (if None, will use midpoint of bounds)
+    /// Optional initial guess (if None, will use midpoint of bounds, the
+    /// geometric mean on the log scale)
     pub initial_guess: Option<f64>,
+
+    /// The scale an optimizer searches it in ([`ParameterScale`])
+    pub scale: ParameterScale,
 }
 
 impl CalibrationParameter {
@@ -278,6 +301,7 @@ impl CalibrationParameter {
             min_bound,
             max_bound,
             initial_guess: None,
+            scale: ParameterScale::Linear,
         }
     }
 
@@ -294,6 +318,7 @@ impl CalibrationParameter {
             min_bound,
             max_bound,
             initial_guess: Some(initial_guess),
+            scale: ParameterScale::Linear,
         }
     }
 
@@ -310,6 +335,7 @@ impl CalibrationParameter {
             min_bound,
             max_bound,
             initial_guess: None,
+            scale: ParameterScale::Linear,
         }
     }
 
@@ -327,13 +353,34 @@ impl CalibrationParameter {
             min_bound,
             max_bound,
             initial_guess: Some(initial_guess),
+            scale: ParameterScale::Linear,
         }
     }
 
-    /// Get the initial value, or midpoint of bounds if not specified
+    /// The same parameter searched on `scale`.
+    pub fn with_scale(mut self, scale: ParameterScale) -> Self {
+        self.scale = scale;
+        self
+    }
+
+    /// Get the initial value, or the middle of the bounds on its scale if not
+    /// specified: the midpoint, or the geometric mean on the log scale
     pub fn initial_value(&self) -> f64 {
-        self.initial_guess
-            .unwrap_or_else(|| (self.min_bound + self.max_bound) / 2.0)
+        self.initial_guess.unwrap_or_else(|| match self.scale {
+            ParameterScale::Linear => (self.min_bound + self.max_bound) / 2.0,
+            ParameterScale::Log => self.at_fraction(0.5),
+        })
+    }
+
+    /// The value at `fraction` of the way from `min_bound` to `max_bound` on
+    /// the scale of the parameter: `min + fraction (max − min)`, or
+    /// `min (max / min)^fraction` on the log scale.
+    pub fn at_fraction(&self, fraction: f64) -> f64 {
+        let (min, max) = (self.min_bound, self.max_bound);
+        match self.scale {
+            ParameterScale::Linear => min + fraction * (max - min),
+            ParameterScale::Log => (min.ln() + fraction * (max.ln() - min.ln())).exp(),
+        }
     }
 
     /// The width of the bounds as a scale: the width, or 1 when a bound is
@@ -362,6 +409,12 @@ impl CalibrationParameter {
             return Err(format!(
                 "max_bound ({max}) must be greater than min_bound ({min}) for parameter \
                  '{id}'"
+            ));
+        }
+        if self.scale == ParameterScale::Log && !(min > 0.0 && max.is_finite()) {
+            return Err(format!(
+                "A parameter on the log scale needs positive, finite bounds: parameter \
+                 '{id}' has the bounds [{min}, {max}]"
             ));
         }
         match self.initial_guess {

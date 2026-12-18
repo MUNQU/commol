@@ -118,7 +118,8 @@ scale, add a known background, or compare a gain over a window:
 | `id` | `str` | required | What to calibrate; depends on `parameter_type`. |
 | `parameter_type` | `str` | required | `"parameter"`, `"initial_condition"`, `"factor"` or `"noise"`. |
 | `min_bound`, `max_bound` | `float` | required | The search interval: numbers, with `max_bound` above `min_bound`. A bound may be infinite, for a prior on a half-line; an optimizer refuses it (see [Infinite bounds](#infinite-bounds)). |
-| `initial_guess` | `float \| None` | `None` | Where the optimizer starts, a finite number between the bounds; the midpoint of the bounds if `None`. |
+| `initial_guess` | `float \| None` | `None` | Where the optimizer starts, a finite number between the bounds; the middle of the bounds on `scale` if `None`: the midpoint, or the geometric mean on the log scale. |
+| `scale` | `str` | `"linear"` | The scale an optimizer searches the value in: `"linear"`, or `"log"` for a value whose bounds span several orders of magnitude, such as a probability between `1e-5` and 1. On `"log"` the bounds must be positive and finite; see [The scale of a parameter](calibration-optimizers.md#the-scale-of-a-parameter). |
 
 | `parameter_type` | `id` names | The value is |
 |---|---|---|

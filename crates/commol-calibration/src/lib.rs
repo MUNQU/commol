@@ -113,7 +113,7 @@ pub use starts::{
 pub use subproblem::{ConstraintSettings, Subproblem, SubproblemResult, predict};
 pub use types::{
     CalibrationConstraint, CalibrationEvaluation, CalibrationParameter, CalibrationParameterType,
-    CalibrationResult, CalibrationResultWithHistory, LossConfig, ObservedDataPoint,
+    CalibrationResult, CalibrationResultWithHistory, LossConfig, ObservedDataPoint, ParameterScale,
     ReplicateSummary, Replicates, check_parameters, crps, first_infinite_bound, weighted_crps,
 };
 pub use values::{ValueSource, configured_engine, plan_model_values};

@@ -2,7 +2,8 @@
 //!
 //! Start 0 is a point the caller gives, the initial guess of a calibration
 //! or the fit of a replicate. Start `i > 0` is row `i − 1` of a Latin
-//! hypercube of `count − 1` rows over the bounds, so every start but the
+//! hypercube of `count − 1` rows over the bounds, on the scale of each
+//! parameter ([`crate::ParameterScale`]), so every start but the
 //! first covers its own stratum of each parameter. Uniform draws leave
 //! clusters and gaps with few starts; small moves around the guess put every
 //! start in the same basin.
@@ -45,9 +46,7 @@ pub fn start_points(parameters: &[CalibrationParameter], count: usize, seed: u64
         point
             .into_iter()
             .zip(parameters)
-            .map(|(fraction, parameter)| {
-                parameter.min_bound + fraction * (parameter.max_bound - parameter.min_bound)
-            })
+            .map(|(fraction, parameter)| parameter.at_fraction(fraction))
             .collect()
     }));
     points
