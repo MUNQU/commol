@@ -148,9 +148,12 @@ pub(crate) fn integrate_with(
         places: &places,
     };
     let initial = state.clone();
+    // diffsol (from 0.19) stops a solver after 5000 steps, counted over every
+    // piece of the run; the engine sets no limit, so a long run takes the steps
+    // its tolerances ask for.
     macro_rules! problem {
-        ($matrix:ty) => {
-            OdeBuilder::<$matrix>::new()
+        ($matrix:ty) => {{
+            let mut problem = OdeBuilder::<$matrix>::new()
                 .t0(t0)
                 .rtol(settings.rtol)
                 .atol([settings.atol])
@@ -165,8 +168,12 @@ pub(crate) fn integrate_with(
                     len,
                 )
                 .build()
-                .expect("the problem sets its right-hand side, its initial state and one tolerance")
-        };
+                .expect(
+                    "the problem sets its right-hand side, its initial state and one tolerance",
+                );
+            problem.ode_options.max_number_timesteps = usize::MAX;
+            problem
+        }};
     }
     let solver_error = |error: diffsol::DiffsolError| {
         // coverage: an error that only diffsol returns, a solver it cannot start

@@ -230,7 +230,7 @@ binomial draw has no meaning there, and a clamp would change the model unseen.
 ## The solver is `diffsol`
 
 The differential engine keeps no numerical method of its own: `diffsol`
-(pinned to a minor version, `~0.17.1`) solves the system with `tsit45` or
+(pinned to a minor version, `~0.20.1`) solves the system with `tsit45` or
 `bdf`. `bdf` takes the Jacobian-vector product by finite differences
 (`RightHandSide::jac_mul`), one extra right-hand-side evaluation, because a
 symbolic derivative of every rate would be new numerical code. The matrix is
@@ -242,9 +242,9 @@ model reproduces a run.
 A step that leaves the state not finite stops the run with an error that
 names the last position the solver reached (`drive`), whatever the method:
 `tsit45` accepts a step whose error estimate is NaN, where `bdf` fails on a
-step that is too small.
+step that is too small. The number of steps has no limit: `diffsol` stops a
+solver after 5000 steps by default, counted over every piece of the run.
 
 **Guards:** `crates/commol-differential/src/tests.rs`
-(`bdf_solves_a_stiff_model_within_the_tolerance`,
-`a_large_stiff_model_uses_the_sparse_path`,
-`a_solution_that_blows_up_stops_the_solver_where_it_fails`).
+(`bdf_solves_a_stiff_model_within_the_tolerance`, `a_large_stiff_model_uses_the_sparse_path`,
+`a_solution_that_blows_up_stops_the_solver_where_it_fails`, `a_run_of_more_than_5000_solver_steps_has_no_step_limit`).

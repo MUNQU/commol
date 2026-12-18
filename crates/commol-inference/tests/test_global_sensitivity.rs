@@ -349,9 +349,9 @@ fn weighted_prcc_with_equal_weights_is_prcc() {
 
     for q in 0..2 {
         let column: Vec<f64> = outputs.iter().map(|row| row[q]).collect();
-        for j in 0..3 {
+        assert_eq!(result.coefficients[q].len(), 3);
+        for (j, &actual) in result.coefficients[q].iter().enumerate() {
             let expected = textbook_prcc(&inputs, &column, j);
-            let actual = result.coefficients[q][j];
             assert!(
                 (actual - expected).abs() < 1e-10,
                 "{q} {j}: {actual} ≠ {expected}"
